@@ -148,8 +148,8 @@ fun DetailScreen(vm: MainViewModel, d: Screen.Detail) {
                 } else items(artistAlbums.size) { i -> val a = artistAlbums[i]; AlbumRow(a) { vm.open(Screen.Detail(ListKind.ALBUM, a.key, a.name)) } }
                 item { SectionLabel("Songs") }
             }
-            }
         }
+        )
     }
     if (pickAll) PlaylistPicker(vm, tracks) { pickAll = false }
     if (renamingFolder) TextPrompt("Rename folder", d.title, { renamingFolder = false }) { vm.renameFolder(d.id, it) }
