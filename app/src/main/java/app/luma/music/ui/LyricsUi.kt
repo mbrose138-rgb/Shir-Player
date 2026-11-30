@@ -1,5 +1,6 @@
 package app.luma.music.ui
 
+import androidx.lifecycle.viewModelScope
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -235,7 +236,7 @@ private fun saveChoice(vm: MainViewModel, t: app.luma.music.data.db.TrackEntity,
 }
 
 /** Called from MainViewModel; kept here with the lyrics UI. */
-fun MainViewModel.saveLyrics(t: app.luma.music.data.db.TrackEntity, text: String, where: Int) = androidx.lifecycle.viewModelScope.launch {
+fun MainViewModel.saveLyrics(t: app.luma.music.data.db.TrackEntity, text: String, where: Int) = viewModelScope.launch {
     val app = getApplication<android.app.Application>()
     when (where) {
         0 -> { c.lyrics.save(t.key, text); c.lyrics.choose(t.key, LyricsSource.SAVED) }
@@ -254,6 +255,6 @@ fun MainViewModel.saveLyrics(t: app.luma.music.data.db.TrackEntity, text: String
     lyricsVersion++; message = "Lyrics saved"; back()
 }
 
-fun MainViewModel.chooseLyricsSource(key: String, src: LyricsSource) = androidx.lifecycle.viewModelScope.launch {
+fun MainViewModel.chooseLyricsSource(key: String, src: LyricsSource) = viewModelScope.launch {
     c.lyrics.choose(key, src); lyricsVersion++
 }

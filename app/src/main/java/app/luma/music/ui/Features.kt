@@ -1,5 +1,6 @@
 package app.luma.music.ui
 
+import app.luma.music.data.db.TrackExtrasEntity
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
@@ -140,7 +141,7 @@ fun MainViewModel.needsFullAccess(): Boolean {
 fun MainViewModel.renameFile(t: TrackEntity, newName: String) = viewModelScope.launch {
     if (needsFullAccess()) return@launch
     AudioFiles.rename(app, t.path, newName).onSuccess { dst ->
-        c.db.rekey().move(t.key, app.luma.music.data.TrackKeys.fromPath(dst)); message = "Renamed"; rescan()
+        c.db.rekey().move(t.key, TrackKeys.fromPath(dst)); message = "Renamed"; rescan()
     }.onFailure { message = it.message }
 }
 
@@ -151,7 +152,7 @@ fun MainViewModel.copyOrMove(tracks: List<TrackEntity>, move: Boolean) {
         -1, folders) { i ->
         viewModelScope.launch {
             val (ok, errors, moved) = AudioFiles.copyOrMove(app, tracks.map { it.path }, folders[i], move)
-            if (move) moved.forEach { (from, to) -> c.db.rekey().move(app.luma.music.data.TrackKeys.fromPath(from), app.luma.music.data.TrackKeys.fromPath(to)) }
+            if (move) moved.forEach { (from, to) -> c.db.rekey().move(TrackKeys.fromPath(from), TrackKeys.fromPath(to)) }
             message = (if (move) "Moved $ok" else "Copied $ok") + if (errors.isNotEmpty()) " · ${errors.size} failed: ${errors.first()}" else ""
             rescan()
         }
@@ -169,7 +170,7 @@ fun MainViewModel.renameFolder(folder: String, newName: String) = viewModelScope
     if (needsFullAccess()) return@launch
     val songs = library.value.map { it.track }.filter { it.folder == folder || it.folder.startsWith("$folder/") }
     AudioFiles.renameFolder(app, folder, newName, songs.map { it.path }).onSuccess { (dst, moved) ->
-        moved.forEach { (from, to) -> c.db.rekey().move(app.luma.music.data.TrackKeys.fromPath(from), app.luma.music.data.TrackKeys.fromPath(to)) }
+        moved.forEach { (from, to) -> c.db.rekey().move(TrackKeys.fromPath(from), TrackKeys.fromPath(to)) }
         message = "Folder renamed"; back(); rescan()
         open(Screen.Detail(ListKind.FOLDER, dst, dst.substringAfterLast('/')))
     }.onFailure { message = it.message }
@@ -289,7 +290,7 @@ fun MainViewModel.restoreFrom(uri: Uri) = viewModelScope.launch {
             for (i in 0 until a.length()) { val o = a.getJSONObject(i); db.extras().upsertLyrics(LyricsEntity(o.getString("k"), o.getString("t"))) } }
         files["extras.json"]?.let { t -> val a = JSONArray(t)
             for (i in 0 until a.length()) { val o = a.getJSONObject(i)
-                db.extras().upsertExtras(app.luma.music.data.db.TrackExtrasEntity(o.getString("k"), o.optString("src", "AUTO"), o.f("rt"), o.f("ra"), o.f("pk"))) } }
+                db.extras().upsertExtras(TrackExtrasEntity(o.getString("k"), o.optString("src", "AUTO"), o.f("rt"), o.f("ra"), o.f("pk"))) } }
         files["devices.json"]?.let { t -> val a = JSONArray(t)
             for (i in 0 until a.length()) { val o = a.getJSONObject(i); val name = o.getString("name")
                 val d = db.misc().deviceByName(name) ?: AudioDeviceEntity(name = name, type = o.optInt("type"))

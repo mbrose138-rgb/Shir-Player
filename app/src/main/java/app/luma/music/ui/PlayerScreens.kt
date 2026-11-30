@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.FastForward
@@ -141,6 +142,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
     val qName = queues.firstOrNull { it.id == s.queueId }?.name ?: "Queue"
 
     var showLyrics by remember { mutableStateOf(false) }
+    var zoomArt by remember { mutableStateOf(false) }
     var repeatMenu by remember { mutableStateOf(false) }
     val bgMode = settings.playerBackground
     val fg = if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.onSurface else pc.onBackground
@@ -174,11 +176,12 @@ fun NowPlayingScreen(vm: MainViewModel) {
             Spacer(Modifier.width(6.dp))
             CircleIconButton(Icons.Rounded.MoreVert, "More", chip, fg) { menu = true }
         }
+        if (zoomArt && t != null) ArtZoomDialog(t) { zoomArt = false }
         if (showLyrics) {
             LyricsPanel(vm, fg, muted, Modifier.weight(1f).fillMaxWidth())
         } else {
             Spacer(Modifier.weight(0.4f))
-            Artwork(t?.artUri(), shape = artShape, modifier = Modifier.fillMaxWidth())
+            Artwork(t?.artUri(), shape = artShape, modifier = Modifier.fillMaxWidth().clickable(enabled = t != null) { zoomArt = true })
             Spacer(Modifier.weight(0.5f))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -268,6 +271,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
         MenuAction(if (s.stopAfterCurrent) "Don't stop after this song" else "Stop after this song", Icons.Rounded.StopCircle) { vm.engine.setStopAfterCurrent(!s.stopAfterCurrent) },
         MenuAction("Equaliser", Icons.Rounded.Equalizer) { vm.playerOpen = false; vm.open(Screen.Equalizer) },
         MenuAction("Save queue as playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) { vm.queueToPlaylist(qName) },
+        MenuAction("Share Now Playing picture", Icons.Rounded.Share) { shareNowPlaying(context, t) },
     ))) { menu = false }
     if (pick && t != null) PlaylistPicker(vm, listOf(t)) { pick = false }
     if (sleep) SleepDialog(vm, settings.sleepLastMinutes) { sleep = false }

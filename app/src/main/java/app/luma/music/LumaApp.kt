@@ -1,5 +1,6 @@
 package app.luma.music
 
+import app.luma.music.data.LyricsRepository
 import android.app.Application
 import app.luma.music.backup.MusicoletImporter
 import app.luma.music.data.MediaScanner
@@ -14,7 +15,7 @@ class AppContainer(app: Application) {
     val repo = Repository(db)
     val scanner = MediaScanner(app, db)
     val importer = MusicoletImporter(app, db)
-    val lyrics = app.luma.music.data.LyricsRepository(db)
+    val lyrics = LyricsRepository(db)
     val engine: PlaybackEngine by lazy { PlaybackEngine(app, repo, settings) }
 }
 

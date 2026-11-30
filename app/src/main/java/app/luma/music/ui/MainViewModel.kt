@@ -1,5 +1,11 @@
 package app.luma.music.ui
 
+import app.luma.music.data.TrackKeys
+import app.luma.music.R
+import app.luma.music.MainActivity
+import app.luma.music.data.StartTab
+import app.luma.music.data.AutoBackup
+import app.luma.music.work.AutoBackupWorker
 import android.app.Application
 import android.net.Uri
 import androidx.compose.runtime.getValue
@@ -85,7 +91,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun selectTab(t: Tab) {
         if (t != tab) { tabHistory.remove(t); tabHistory.add(tab); if (tabHistory.size > 10) tabHistory.removeAt(0) }
         if (t == Tab.PLAYING) playerOpen = true else { tab = t; stack.clear() }; selection.clear()
-        val st = when (t) { Tab.HOME -> app.luma.music.data.StartTab.HOME; Tab.PLAYING -> app.luma.music.data.StartTab.PLAYING; Tab.LIBRARY -> app.luma.music.data.StartTab.LIBRARY }
+        val st = when (t) { Tab.HOME -> StartTab.HOME; Tab.PLAYING -> StartTab.PLAYING; Tab.LIBRARY -> StartTab.LIBRARY }
         if (settings.value.lastTab != st) updateSettings { it.copy(lastTab = st) }
     }
     fun open(s: Screen) { stack.add(s) }
@@ -278,11 +284,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Pinned launcher shortcut that plays this song. */
     fun createShortcut(t: TrackEntity) {
         val app = getApplication<Application>()
-        val intent = android.content.Intent(app, app.luma.music.MainActivity::class.java)
-            .setAction(app.luma.music.MainActivity.ACTION_PLAY_KEY).putExtra("key", t.key)
+        val intent = android.content.Intent(app, MainActivity::class.java)
+            .setAction(MainActivity.ACTION_PLAY_KEY).putExtra("key", t.key)
         val info = androidx.core.content.pm.ShortcutInfoCompat.Builder(app, "song_" + t.key.hashCode())
             .setShortLabel(t.title.take(24)).setIntent(intent)
-            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(app, app.luma.music.R.mipmap.ic_launcher))
+            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(app, R.mipmap.ic_launcher))
             .build()
         if (!androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(app, info, null)) message = "Launcher doesn't support shortcuts"
     }
@@ -295,7 +301,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openExternal(uri: Uri) = viewModelScope.launch {
         val app = getApplication<Application>()
         val path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { resolvePath(app, uri) }
-        val known = path?.let { c.db.tracks().byKey(app.luma.music.data.TrackKeys.fromPath(it)) }
+        val known = path?.let { c.db.tracks().byKey(TrackKeys.fromPath(it)) }
         if (known != null && known.present) { engine.startPreview(known); return@launch }
         val name = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
@@ -347,11 +353,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun pinShortcut(kind: ListKind, id: String, title: String) {
         val app = getApplication<Application>()
         if (kind == ListKind.PLAYLIST) playlistNames = playlistNames + (id to title)
-        val intent = android.content.Intent(app, app.luma.music.MainActivity::class.java)
-            .setAction(app.luma.music.MainActivity.ACTION_OPEN).putExtra("kind", kind.name).putExtra("id", id)
+        val intent = android.content.Intent(app, MainActivity::class.java)
+            .setAction(MainActivity.ACTION_OPEN).putExtra("kind", kind.name).putExtra("id", id)
         val info = androidx.core.content.pm.ShortcutInfoCompat.Builder(app, "${kind.name}_${id.hashCode()}")
             .setShortLabel(title.ifEmpty { "Shir Player" }.take(24)).setLongLabel(title.ifEmpty { "Shir Player" }).setIntent(intent)
-            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(app, app.luma.music.R.mipmap.ic_launcher))
+            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(app, R.mipmap.ic_launcher))
             .build()
         if (!androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(app, info, null)) message = "Launcher doesn't support shortcuts"
     }
@@ -369,8 +375,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val hiddenSongs = c.db.tracks().observeHidden().stateIn(viewModelScope, started, emptyList())
 
     /** null = re-read the current setting (after picking a folder). */
-    fun scheduleAutoBackup(mode: app.luma.music.data.AutoBackup?) = viewModelScope.launch {
-        app.luma.music.work.AutoBackupWorker.schedule(getApplication(), mode ?: c.settings.flow.first().autoBackup)
+    fun scheduleAutoBackup(mode: AutoBackup?) = viewModelScope.launch {
+        AutoBackupWorker.schedule(getApplication(), mode ?: c.settings.flow.first().autoBackup)
     }
 
     fun scheduleAutoExport(on: Boolean) = app.luma.music.work.AutoExportWorker.schedule(getApplication(), on)

@@ -130,6 +130,8 @@ Built: Luma-style multi-band EQ (3/5/10/15/31 bands, pre-amp, bass, balance), fa
 
 Partial: "Previous week/month/year" uses this app's own history, so imported Musicolet counts are not included. Folder rename on removable SD cards will fail on Android 11+ (same limit as file operations).
 
+Added after 0.3.0: share a Now Playing picture (player menu); full-screen artwork zoom (pinch, pan, double-tap reset) with save to Pictures/Shir Player — tap the artwork on the player.
+
 Not built: audio cutter, translations, Musicolet's own lock screen, tab bar on top, Folder.jpg artwork, Chromecast / Screencast, reverb.
 
 Unverified until a device build: everything above has been written but never compiled or run.
