@@ -30,6 +30,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import app.luma.music.data.db.playsIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,12 +53,13 @@ fun DetailScreen(vm: MainViewModel, d: Screen.Detail) {
     var pickAll by remember { mutableStateOf(false) }
     val playlists by vm.playlists.collectAsStateWithLifecycle()
 
-    val list: List<TrackRow> = remember(rows, plItems, d) {
+    val list: List<TrackRow> = remember(rows, plItems, d, settings.mostPlayedPeriod) {
         if (playlistId != null) {
             val byKey = rows.associateBy { it.track.key }
             plItems.mapNotNull { byKey[it.trackKey] }
         } else vm.tracksFor(d.kind, d.id, rows)
     }
+    val artistArt = remember(list) { if (d.kind == ListKind.ARTIST || d.kind == ListKind.ALBUM_ARTIST) (artistsOf(list).firstOrNull { it.name == d.title }?.art ?: list.firstNotNullOfOrNull { it.track.artUri() }) else null }
     val missing = if (playlistId != null) plItems.size - list.size else 0
     val tracks = remember(list) { list.map { it.track } }
 
@@ -91,6 +94,7 @@ fun DetailScreen(vm: MainViewModel, d: Screen.Detail) {
 
         TrackList(
             vm, list, d.title, Modifier.fillMaxSize(),
+            playsFor = { r -> if (d.kind == ListKind.MOST_PLAYED) r.playsIn(settings.mostPlayedPeriod) else r.playsTotal ?: 0 },
             subtitle = { r -> if (d.kind == ListKind.ALBUM) "${r.track.trackNo.takeIf { it > 0 }?.let { "$it · " } ?: ""}${formatTime(r.track.durationMs)}" else null },
             extraActions = { _, i ->
                 if (playlistId == null) emptyList() else listOf(
@@ -103,7 +107,7 @@ fun DetailScreen(vm: MainViewModel, d: Screen.Detail) {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     when (d.kind) {
-                        ListKind.ARTIST, ListKind.ALBUM_ARTIST -> InitialsAvatar(d.title, size = 64.dp)
+                        ListKind.ARTIST, ListKind.ALBUM_ARTIST -> InitialsAvatar(d.title, size = 64.dp, art = artistArt)
                         else -> Artwork(list.firstOrNull()?.track?.artUri(), size = 64.dp, shape = MaterialTheme.shapes.medium,
                             fallback = Icons.Rounded.Album)
                     }
@@ -116,6 +120,15 @@ fun DetailScreen(vm: MainViewModel, d: Screen.Detail) {
                             add(formatTime(total))
                             if (missing > 0) add("$missing missing")
                         }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (d.kind == ListKind.MOST_PLAYED) item {
+                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(app.luma.music.data.PlayPeriod.WEEK to "This week", app.luma.music.data.PlayPeriod.MONTH to "This month",
+                        app.luma.music.data.PlayPeriod.YEAR to "This year", app.luma.music.data.PlayPeriod.ALL to "All time").forEach { (p, label) ->
+                        androidx.compose.material3.FilterChip(settings.mostPlayedPeriod == p, { vm.updateSettings { it.copy(mostPlayedPeriod = p) } },
+                            { Text(label, maxLines = 1) }, shape = androidx.compose.foundation.shape.CircleShape, border = null)
                     }
                 }
             }

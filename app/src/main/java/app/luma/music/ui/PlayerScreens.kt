@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -71,6 +72,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -89,6 +91,7 @@ import app.luma.music.ui.theme.rememberPlayerColors
 fun MiniPlayer(vm: MainViewModel, modifier: Modifier = Modifier) {
     val s by vm.engine.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val view = androidx.compose.ui.platform.LocalView.current
     val t = s.track ?: return
     val pc = rememberPlayerColors(t.artUri(), settings.artworkTintedPlayer)
     Surface(
@@ -103,14 +106,16 @@ fun MiniPlayer(vm: MainViewModel, modifier: Modifier = Modifier) {
                     Text(t.artist.ifEmpty { "Unknown artist" }, color = pc.onBackgroundMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 CircleIconButton(if (s.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play/pause",
-                    container = pc.onBackground, tint = pc.background, size = 40.dp) { vm.engine.togglePlay() }
-                IconButton(onClick = { vm.engine.next() }, Modifier.size(40.dp)) { Icon(Icons.Rounded.SkipNext, "Next", tint = pc.onBackground) }
+                    container = pc.onBackground, tint = pc.background, size = 40.dp) { miniBuzz(view, vm); vm.engine.togglePlay() }
+                IconButton(onClick = { miniBuzz(view, vm); vm.engine.next() }, Modifier.size(40.dp)) { Icon(Icons.Rounded.SkipNext, "Next", tint = pc.onBackground) }
             }
             val frac = if (s.durationMs > 0) s.positionMs / s.durationMs.toFloat() else 0f
             Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 18.dp).fillMaxWidth(frac.coerceIn(0f, 1f)).height(2.dp).background(pc.onBackground.copy(alpha = 0.6f)))
         }
     }
 }
+
+private fun miniBuzz(view: android.view.View, vm: MainViewModel) { if (vm.settings.value.hapticFeedback) view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK) }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -141,6 +146,8 @@ fun NowPlayingScreen(vm: MainViewModel) {
     val fav = rows.firstOrNull { it.track.key == t?.key }?.favourite == true
     val qName = queues.firstOrNull { it.id == s.queueId }?.name ?: "Queue"
 
+    val view = androidx.compose.ui.platform.LocalView.current
+    fun buzz() { if (settings.hapticFeedback) view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK) }
     var showLyrics by remember { mutableStateOf(false) }
     var zoomArt by remember { mutableStateOf(false) }
     var repeatMenu by remember { mutableStateOf(false) }
@@ -161,7 +168,16 @@ fun NowPlayingScreen(vm: MainViewModel) {
         app.luma.music.data.FfRwButtons.LONG_AUDIO_ONLY -> s.durationMs >= settings.longAudioMinutes * 60_000L
     }
 
-    Box(Modifier.fillMaxSize().background(if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.surface else pc.background)) {
+    Box(Modifier.fillMaxSize().background(if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.surface else pc.background)
+        .pointerInput(settings.swipeDownClosesPlayer) {
+            if (!settings.swipeDownClosesPlayer) return@pointerInput
+            var total = 0f
+            androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                onDragStart = { total = 0f },
+                onDragEnd = { if (total > 260f) vm.playerOpen = false; total = 0f },
+                onDragCancel = { total = 0f },
+            ) { _, dy -> total += dy }
+        }) {
         // Blurred artwork background (Musicolet 6.11): centre-cropped, blurred, dimmed
         if (bgMode == app.luma.music.data.PlayerBackground.BLURRED_ARTWORK && t != null) {
             coil.compose.AsyncImage(
@@ -171,17 +187,20 @@ fun NowPlayingScreen(vm: MainViewModel) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = settings.playerBlurDim)))
         }
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = if (compact) 10.dp else 16.dp, end = if (compact) 10.dp else 16.dp, bottom = if (compact) 60.dp else 78.dp),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = if (compact) 10.dp else 16.dp, end = if (compact) 10.dp else 16.dp, bottom = if (compact) 8.dp else 16.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.Rounded.KeyboardArrowDown, "Close", chip, fg) { vm.playerOpen = false }
-            Text("$qName · ${s.index + 1}/${s.count}", Modifier.weight(1f).padding(horizontal = 8.dp).clickable { vm.showQueues = true },
-                color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp).clickable { vm.showQueues = true }) {
+                Text("Now Playing", color = fg, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                if (!compact) Text("$qName · ${s.index + 1}/${s.count}", color = muted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            CircleIconButton(Icons.Rounded.Home, "Home", chip, fg) { vm.selectTab(Tab.HOME) }
+            Spacer(Modifier.width(6.dp))
             CircleIconButton(Icons.Rounded.Lyrics, if (showLyrics) "Show artwork" else "Show lyrics", if (showLyrics) fg.copy(alpha = 0.3f) else chip, fg) { showLyrics = !showLyrics }
             Spacer(Modifier.width(6.dp))
             CircleIconButton(Icons.AutoMirrored.Rounded.QueueMusic, "Queues", chip, fg) { vm.showQueues = true }
-            Spacer(Modifier.width(6.dp))
-            CircleIconButton(Icons.Rounded.MoreVert, "More", chip, fg) { menu = true }
+            if (!settings.playerSecondaryBar) { Spacer(Modifier.width(6.dp)); CircleIconButton(Icons.Rounded.MoreVert, "More", chip, fg) { menu = true } }
         }
         if (zoomArt && t != null) ArtZoomDialog(t) { zoomArt = false }
         if (showLyrics) {
@@ -189,7 +208,16 @@ fun NowPlayingScreen(vm: MainViewModel) {
         } else {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = if (compact) 4.dp else 12.dp), contentAlignment = Alignment.Center) {
                 val side = minOf(maxWidth, maxHeight)
-                Artwork(t?.artUri(), size = side, shape = artShape, modifier = Modifier.clickable(enabled = t != null) { zoomArt = true })
+                Artwork(t?.artUri(), size = side, shape = artShape, modifier = Modifier.clickable(enabled = t != null) { zoomArt = true }
+                    .pointerInput(settings.swipeArtChangesSong) {
+                        if (!settings.swipeArtChangesSong) return@pointerInput
+                        var total = 0f
+                        androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                            onDragStart = { total = 0f },
+                            onDragEnd = { if (total > 140f) { buzz(); vm.engine.previous() } else if (total < -140f) { buzz(); vm.engine.next() }; total = 0f },
+                            onDragCancel = { total = 0f },
+                        ) { _, dx -> total += dx }
+                    })
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -204,7 +232,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
                         t?.let { val a = MainViewModel.splitArtists(it.artist).first(); vm.open(Screen.Detail(ListKind.ARTIST, a, a)) }
                     })
             }
-            CircleIconButton(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", chip, fg, 40.dp) {
+            if (!settings.playerSecondaryBar) CircleIconButton(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", chip, fg, 40.dp) {
                 t?.let { vm.toggleFavourite(listOf(it.key), !fav) }
             }
         }
@@ -225,15 +253,15 @@ fun NowPlayingScreen(vm: MainViewModel) {
         }
         Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigButton(Icons.Rounded.SkipPrevious, "Previous (hold: rewind)", pc.accent, pc.onAccent, Modifier.weight(1f), onLong = { vm.engine.rewind() }, height = if (compact) 46.dp else 58.dp) { vm.engine.previous() }
+            BigButton(Icons.Rounded.SkipPrevious, "Previous (hold: rewind)", pc.accent, pc.onAccent, Modifier.weight(1f), onLong = { vm.engine.rewind() }, height = if (compact) 46.dp else 58.dp) { buzz(); vm.engine.previous() }
             BigButton(if (s.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play/pause", pc.play, pc.onPlay, Modifier.weight(1.3f),
-                RoundedCornerShape(20.dp), 28.dp, height = if (compact) 46.dp else 58.dp) { vm.engine.togglePlay() }
-            BigButton(Icons.Rounded.SkipNext, "Next (hold: forward)", pc.accent, pc.onAccent, Modifier.weight(1f), onLong = { vm.engine.forward() }, height = if (compact) 46.dp else 58.dp) { vm.engine.next() }
+                RoundedCornerShape(20.dp), 28.dp, height = if (compact) 46.dp else 58.dp) { buzz(); vm.engine.togglePlay() }
+            BigButton(Icons.Rounded.SkipNext, "Next (hold: forward)", pc.accent, pc.onAccent, Modifier.weight(1f), onLong = { vm.engine.forward() }, height = if (compact) 46.dp else 58.dp) { buzz(); vm.engine.next() }
         }
         Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-        Row(Modifier.fillMaxWidth().clip(CircleShape).background(chip).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (settings.playerSecondaryBar) Row(Modifier.fillMaxWidth().clip(CircleShape).background(chip).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             @Composable fun Seg(icon: ImageVector, desc: String, on: Boolean, onLong: (() -> Unit)? = null, click: () -> Unit) {
-                Box(Modifier.weight(1f).height(if (compact) 32.dp else 38.dp).clip(CircleShape).background(if (on) fg.copy(alpha = 0.22f) else Color.Transparent).combinedClickable(onClick = click, onLongClick = onLong),
+                Box(Modifier.weight(1f).height(if (compact) 32.dp else 40.dp).clip(RoundedCornerShape(if (on) 14.dp else 20.dp)).background(if (on) fg.copy(alpha = 0.22f) else Color.Transparent).combinedClickable(onClick = click, onLongClick = onLong),
                     contentAlignment = Alignment.Center) { Icon(icon, desc, tint = fg, modifier = Modifier.size(20.dp)) }
             }
             if (showFfRw) Seg(Icons.Rounded.FastRewind, "Rewind ${settings.seekBackMs / 1000} s (hold to change)", false, { askSkip(false) }) { vm.engine.rewind() }
@@ -241,9 +269,9 @@ fun NowPlayingScreen(vm: MainViewModel) {
             Seg(if (s.repeat == RepeatSetting.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat: ${s.repeat}", s.repeat != RepeatSetting.OFF) {
                 if (settings.repeatUi == app.luma.music.data.ControlsUi.ADVANCED) repeatMenu = true else vm.engine.cycleRepeat()
             }
-            Seg(Icons.Rounded.BookmarkBorder, "Bookmarks", false) { vm.bookmarksFor = t }
-            Seg(Icons.Rounded.Bedtime, "Sleep timer", s.sleepEndsAt > 0 || s.sleepSongsLeft > 0 || s.stopAfterCurrent) { sleep = true }
+            Seg(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", fav) { t?.let { vm.toggleFavourite(listOf(it.key), !fav) } }
             if (showFfRw) Seg(Icons.Rounded.FastForward, "Forward ${settings.seekForwardMs / 1000} s (hold to change)", false, { askSkip(true) }) { vm.engine.forward() }
+            Seg(Icons.Rounded.MoreVert, "More", false) { menu = true }
         }
         if (settings.nowPlayingVolumeSlider && !compact) VolumeRow(fg, muted, chip)
         if (s.sleepEndsAt > 0 || s.sleepSongsLeft > 0 || s.stopAfterCurrent) {
@@ -297,6 +325,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
     if (menu && t != null) ActionSheet(t.title, t.artist, t.artUri(), songActions(vm, listOf(t), fav, context, { pick = true }, extra = listOf(
         MenuAction("Playback speed and pitch", Icons.Rounded.Speed) { speed = true },
         MenuAction((if (vm.engine.skipSilenceForCurrent()) "✓ " else "") + "Skip silence in this audio file only", Icons.Rounded.Speed) { vm.engine.toggleSkipSilenceForCurrent() },
+        MenuAction("Sleep timer", Icons.Rounded.Bedtime) { sleep = true },
         MenuAction("Equaliser", Icons.Rounded.Equalizer) { vm.playerOpen = false; vm.open(Screen.Equalizer) },
         MenuAction("Save queue as playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) { vm.queueToPlaylist(qName) },
         MenuAction("Share Now Playing picture", Icons.Rounded.Share) { shareNowPlaying(context, t) },

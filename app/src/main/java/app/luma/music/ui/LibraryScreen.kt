@@ -66,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import app.luma.music.R
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -115,8 +116,10 @@ fun LibraryScreen(vm: MainViewModel) {
                 itemsIndexed(pages) { i, p ->
                     val sel = pager.currentPage == i
                     if (settings.tabsAsIcons) {
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
                         Box(Modifier.size(38.dp).clip(CircleShape).background(if (sel) cs.primary else cs.surfaceContainerHigh)
-                            .clickable { vm.libraryPage = i }, contentAlignment = Alignment.Center) {
+                            .combinedClickable(onClick = { vm.libraryPage = i }, onLongClick = { android.widget.Toast.makeText(ctx, p, android.widget.Toast.LENGTH_SHORT).show() }),
+                            contentAlignment = Alignment.Center) {
                             Icon(tabIcon(p), p, Modifier.size(19.dp), tint = if (sel) cs.onPrimary else cs.onSurface)
                         }
                     } else FilterChip(
@@ -151,11 +154,15 @@ fun LibraryScreen(vm: MainViewModel) {
 /** "48 artists · Most songs ▾" row: tap the label for sort options; optional trailing view switch. */
 @Composable
 fun <T : Enum<T>> SortHeader(count: String, options: List<T>, current: T, reverse: Boolean, label: (T) -> String,
-                             onPick: (T, Boolean) -> Unit, trailing: (@Composable () -> Unit)? = null) {
+                             onPick: (T, Boolean) -> Unit, trailing: (@Composable () -> Unit)? = null,
+                             /** When set, this goes on the left (e.g. Shuffle) and sorting becomes a round button on the right. */
+                             leading: (@Composable () -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            Row(Modifier.clip(CircleShape).clickable { open = true }.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (leading != null) Box(Modifier.weight(1f)) { leading() }
+        Box(if (leading != null) Modifier else Modifier.weight(1f)) {
+            if (leading != null) CircleIconButton(Icons.AutoMirrored.Rounded.Sort, "Sort: ${label(current)}, $count") { open = true }
+            else Row(Modifier.clip(CircleShape).clickable { open = true }.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("$count · ${label(current)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Icon(if (reverse) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, "Sort", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -186,14 +193,10 @@ private fun EmptyLibrary(vm: MainViewModel) {
 private fun SongsPage(vm: MainViewModel, rows: List<TrackRow>) {
     val st by vm.settings.collectAsStateWithLifecycle()
     val sorted = remember(rows, st.songSort, st.songSortReverse, st.ignoreArticlesInSort) { vm.sortSongs(rows) }
-    TrackList(vm, sorted, "All songs", header = {
+    TrackList(vm, sorted, "All songs", quickSearch = false, header = {
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                PillButton("Shuffle ${rows.size}", Icons.Rounded.Shuffle, false, Modifier.weight(1f)) { vm.shuffle("All songs", sorted.map { it.track }) }
-            }
-        }
-        item {
-            SortHeader("${rows.size} songs", SongSort.entries, st.songSort, st.songSortReverse, { it.label() }, { o, r -> vm.updateSettings { it.copy(songSort = o, songSortReverse = r) } })
+            SortHeader("${rows.size} songs", SongSort.entries, st.songSort, st.songSortReverse, { it.label() }, { o, r -> vm.updateSettings { it.copy(songSort = o, songSortReverse = r) } },
+                leading = { PillButton("Shuffle ${rows.size}", Icons.Rounded.Shuffle, false) { vm.shuffle("All songs", sorted.map { it.track }) } })
         }
     })
 }
@@ -284,16 +287,24 @@ fun AlbumRow(a: AlbumInfo, onClick: () -> Unit) {
     }
 }
 
-data class ArtistInfo(val name: String, val songs: Int, val plays: Int, val share: Float, val albums: Int = 0)
+data class ArtistInfo(val name: String, val songs: Int, val plays: Int, val share: Float, val albums: Int = 0, val art: Any? = null)
 
 fun artistsOf(rows: List<TrackRow>): List<ArtistInfo> {
     val totalPlays = rows.sumOf { it.playsTotal ?: 0 }.coerceAtLeast(1)
     val songs = HashMap<String, Int>(); val plays = HashMap<String, Int>(); val albums = HashMap<String, MutableSet<String>>()
+    // Per artist and album: plays and one artwork, so the artist shows the art of their most-played album (else any album with art)
+    val albumPlays = HashMap<String, HashMap<String, Int>>(); val albumArt = HashMap<String, HashMap<String, Any>>()
     rows.forEach { r -> MainViewModel.splitArtists(r.track.artist).forEach { a ->
         songs[a] = (songs[a] ?: 0) + 1; plays[a] = (plays[a] ?: 0) + (r.playsTotal ?: 0)
         albums.getOrPut(a) { HashSet() }.add(r.track.album)
+        val ak = MainViewModel.albumKey(r.track)
+        val ap = albumPlays.getOrPut(a) { HashMap() }; ap[ak] = (ap[ak] ?: 0) + (r.playsTotal ?: 0)
+        r.track.artUri()?.let { u -> albumArt.getOrPut(a) { HashMap() }.putIfAbsent(ak, u) }
     } }
-    return songs.map { (n, c) -> ArtistInfo(n, c, plays[n] ?: 0, (plays[n] ?: 0) / totalPlays.toFloat(), albums[n]?.size ?: 0) }
+    return songs.map { (n, c) ->
+        val best = albumArt[n]?.keys?.maxByOrNull { albumPlays[n]?.get(it) ?: 0 }
+        ArtistInfo(n, c, plays[n] ?: 0, (plays[n] ?: 0) / totalPlays.toFloat(), albums[n]?.size ?: 0, best?.let { albumArt[n]?.get(it) })
+    }
 }
 
 fun sortArtists(l: List<ArtistInfo>, sort: ArtistSort, reverse: Boolean): List<ArtistInfo> {
@@ -328,7 +339,7 @@ private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
         ) {
             items(artistsShown, key = { it.name }) { a ->
                 Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { open(a) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    InitialsAvatar(a.name.ifEmpty { "?" }, size = null)
+                    InitialsAvatar(a.name.ifEmpty { "?" }, size = null, art = a.art)
                     Text(a.name.ifEmpty { "Unknown artist" }, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${a.songs} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -337,7 +348,7 @@ private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
             if (artistsShown.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
             items(artistsShown, key = { it.name }) { a ->
                 Row(Modifier.fillMaxWidth().clickable { open(a) }.padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    InitialsAvatar(a.name.ifEmpty { "?" })
+                    InitialsAvatar(a.name.ifEmpty { "?" }, art = a.art)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(a.name.ifEmpty { "Unknown artist" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${a.songs} songs · ${a.albums} albums · ${"%.0f".format(a.share * 100)}% of plays", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

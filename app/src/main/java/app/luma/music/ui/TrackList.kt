@@ -76,7 +76,11 @@ fun TrackList(
     extraActions: (TrackRow, Int) -> List<MenuAction> = { _, _ -> emptyList() },
     /** Letter shown in the fast-scroll bubble; defaults to the title's first letter. */
     scrollLabel: (TrackRow) -> String = { MainViewModel.sortKey(it.track.title).take(1).uppercase().ifEmpty { "#" } },
+    /** Play count shown in the badge (e.g. just this month on the Most played page). */
+    playsFor: (TrackRow) -> Int = { it.playsTotal ?: 0 },
     header: LazyListScope.() -> Unit = {},
+    /** The Songs tab turns this off because Search is already in the top bar. */
+    quickSearch: Boolean = true,
 ) {
     val now by vm.engine.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -97,7 +101,7 @@ fun TrackList(
 
     Box(modifier) {
         LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = ListBottomPadding) {
-            if (rows.isNotEmpty()) item(key = "quicksearch") { ListSearch(query, { query = it }, "Search ${rows.size} songs") }
+            if (quickSearch && rows.isNotEmpty()) item(key = "quicksearch") { ListSearch(query, { query = it }, "Search ${rows.size} songs") }
             header()
             if (shown.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
             itemsIndexed(shown, key = { i, r -> r.track.key + "#" + i }) { i, r ->
@@ -107,6 +111,8 @@ fun TrackList(
                     subtitle = subtitle(r) ?: listOf(r.track.artist.ifEmpty { "Unknown artist" }, formatTime(r.track.durationMs)).joinToString(" · "),
                     selected = sel,
                     playing = now.track?.key == r.track.key,
+                    plays = playsFor(r),
+                    moving = now.isPlaying,
                     selectionMode = selecting,
                     onClick = {
                         if (selecting) { if (sel) vm.selection.remove(r.track.key) else { vm.selection.add(r.track.key); anchor = i } }

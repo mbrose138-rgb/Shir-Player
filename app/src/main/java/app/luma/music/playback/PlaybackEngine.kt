@@ -406,11 +406,17 @@ class PlaybackEngine(
         persistQueue()
     }
 
-    fun removeFromQueue(index: Int) {
-        if (index !in 0 until player.mediaItemCount) return
+    /** Removes a song; returns it and where it was, so the Undo bar can put it back. */
+    fun removeFromQueue(index: Int): Pair<TrackEntity, Int>? {
+        if (index !in 0 until player.mediaItemCount) return null
+        val gone = tracks[player.getMediaItemAt(index).mediaId]
         if (index == player.currentMediaItemIndex) finishSession(false)
         player.removeMediaItem(index); persistQueue()
+        return gone?.let { it to index }
     }
+
+    /** Puts a removed song back at its old place (Undo). */
+    fun restoreToQueue(t: TrackEntity, at: Int) = insertAt(at.coerceIn(0, player.mediaItemCount), listOf(t))
 
     fun moveInQueue(from: Int, to: Int) {
         val n = player.mediaItemCount

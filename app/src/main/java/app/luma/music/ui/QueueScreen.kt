@@ -2,6 +2,7 @@ package app.luma.music.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,9 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -83,6 +87,11 @@ fun QueuesView(vm: MainViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(s.queueId) { if (s.index > 2) listState.scrollToItem(s.index - 2) }
 
+    // Keys that stay with a song while it is dragged to a new position (duplicates get a running number).
+    val stableKeys = remember(qItems) {
+        val seen = HashMap<String, Int>()
+        qItems.map { r -> val k = r?.track?.key ?: "missing"; val n = (seen[k] ?: 0) + 1; seen[k] = n; "$k#$n" }
+    }
     val remaining = qItems.drop(s.index + 1).sumOf { it?.track?.durationMs ?: 0 } + (s.durationMs - s.positionMs).coerceAtLeast(0)
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -110,11 +119,12 @@ fun QueuesView(vm: MainViewModel) {
             Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
 
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) {
-            itemsIndexed(qItems, key = { i, r -> (r?.track?.key ?: "missing") + "#" + i }) { i, r ->
+            itemsIndexed(qItems, key = { i, _ -> stableKeys[i] }) { i, r ->
+                val idx by androidx.compose.runtime.rememberUpdatedState(i)
                 val playing = i == s.index
                 // Swipe a row away to remove it from the queue (Musicolet 5.9); the playing song is protected.
                 val dismiss = androidx.compose.material3.rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-                    if (v != androidx.compose.material3.SwipeToDismissBoxValue.Settled && !playing) { vm.engine.removeFromQueue(i); true } else false
+                    if (v != androidx.compose.material3.SwipeToDismissBoxValue.Settled && !playing) { vm.removeFromQueueUndoable(i); true } else false
                 })
                 androidx.compose.material3.SwipeToDismissBox(dismiss, enableDismissFromStartToEnd = !playing, enableDismissFromEndToStart = !playing,
                     backgroundContent = {
@@ -123,13 +133,16 @@ fun QueuesView(vm: MainViewModel) {
                             Icon(Icons.Rounded.Delete, "Remove", tint = cs.onErrorContainer)
                         }
                     }) {
+                val cardLook = LocalListStyle.current.cards
                 Row(
-                    Modifier.fillMaxWidth().background(if (playing) cs.surfaceVariant else cs.background)
+                    Modifier.fillMaxWidth()
+                        .then(if (cardLook) Modifier.padding(horizontal = 8.dp, vertical = 2.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) else Modifier)
+                        .background(if (playing) cs.secondaryContainer else if (cardLook) cs.surfaceContainer else cs.background)
                         .combinedClickable(onClick = { vm.engine.jumpTo(i) }, onLongClick = { songMenu = i })
                         .padding(start = 12.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (playing) Icon(Icons.Rounded.GraphicEq, "Playing", tint = cs.primary, modifier = Modifier.size(18.dp))
+                    if (playing) PlayingBars(cs.primary, Modifier.width(18.dp), s.isPlaying)
                     else Text("${i + 1}", Modifier.width(18.dp), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                     Spacer(Modifier.width(8.dp))
                     Artwork(r?.track?.artUri(), size = 40.dp)
@@ -140,6 +153,19 @@ fun QueuesView(vm: MainViewModel) {
                             if (r?.track?.key == vm.engine.stopAfterKey || (playing && s.stopAfterCurrent)) " · stops after" else "",
                             maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
+                    val qPlays = r?.playsTotal ?: 0
+                    if (LocalListStyle.current.showPlays && qPlays > 0) Text("$qPlays", Modifier.padding(end = 2.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(cs.surfaceVariant).padding(horizontal = 7.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+                    Icon(Icons.Rounded.DragHandle, "Drag to reorder", tint = cs.onSurfaceVariant, modifier = Modifier.size(36.dp).padding(6.dp)
+                        .pointerInput(Unit) {
+                            var acc = 0f
+                            detectDragGestures(onDragStart = { acc = 0f }, onDragEnd = { acc = 0f }, onDragCancel = { acc = 0f }) { change, drag ->
+                                change.consume(); acc += drag.y
+                                val h = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == idx }?.size?.toFloat() ?: 120f
+                                if (acc > h / 2 && idx < qItems.lastIndex) { vm.engine.moveInQueue(idx, idx + 1); acc -= h }
+                                else if (acc < -h / 2 && idx > 0) { vm.engine.moveInQueue(idx, idx - 1); acc += h }
+                            }
+                        })
                     androidx.compose.material3.IconButton({ songMenu = i }, Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreVert, "More", tint = cs.onSurfaceVariant) }
                 }
                 }
@@ -169,7 +195,7 @@ fun QueuesView(vm: MainViewModel) {
         ActionSheet(t.title, t.artist, t.artUri(), listOf(
             MenuAction("Move up", Icons.Rounded.ArrowUpward) { vm.engine.moveInQueue(i, i - 1) },
             MenuAction("Move down", Icons.Rounded.ArrowDownward) { vm.engine.moveInQueue(i, i + 1) },
-            MenuAction("Remove from queue", Icons.Rounded.RemoveCircleOutline) { vm.engine.removeFromQueue(i) },
+            MenuAction("Remove from queue", Icons.Rounded.RemoveCircleOutline) { vm.removeFromQueueUndoable(i) },
         ) + songActions(vm, listOf(t), r.favourite == true, context, { pick = listOf(t) }, nowPlaying = true).drop(1)) { songMenu = null }
     }
     pick?.let { l -> PlaylistPicker(vm, l) { pick = null } }

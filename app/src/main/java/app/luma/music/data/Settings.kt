@@ -31,6 +31,9 @@ enum class HeadsetAction { NONE, PLAY_PAUSE, NEXT, PREVIOUS, FORWARD, REWIND }
 enum class StartTab { HOME, PLAYING, LIBRARY, LAST_USED }
 enum class ArtShape { ROUNDED, SQUARE, CIRCLE }
 enum class SongSort { TITLE, ARTIST, ALBUM, DATE_ADDED, DATE_MODIFIED, DURATION, MOST_PLAYED, LEAST_PLAYED, LAST_PLAYED, FILE_NAME, FOLDER_PATH, YEAR }
+/** Time span for "Most played". */
+@kotlinx.serialization.Serializable
+enum class PlayPeriod { WEEK, MONTH, YEAR, ALL }
 enum class AlbumSort { NAME, ARTIST, ALBUM_ARTIST, COMPOSER, YEAR, SONGS, PLAYS, DATE_ADDED }
 enum class ArtistSort { NAME, SONGS, ALBUMS, PLAYS }
 enum class GroupSort { NAME, SONGS, PLAYS }
@@ -130,6 +133,17 @@ data class AppSettings(
     /** Library tab bar: true = icons (default), false = words (the selected tab also shows its name). */
     /** Show Shir Player's own lock screen over the keyguard when the screen turns off during playback. */
     val shirLockScreen: Boolean = false,
+    val mostPlayedPeriod: PlayPeriod = PlayPeriod.ALL,
+    /** A small play-count badge next to the song menu button in every song list. */
+    val showPlayCounts: Boolean = true,
+    /** Each song in its own rounded card (Pixel Player look); off = flat rows. */
+    val songCards: Boolean = true,
+    /** Player gestures and layout (Pixel Player style). */
+    val swipeDownClosesPlayer: Boolean = true,
+    val swipeArtChangesSong: Boolean = true,
+    val playerSecondaryBar: Boolean = true,
+    /** Small vibrations on play, skip and long press. */
+    val hapticFeedback: Boolean = true,
     val tabsAsIcons: Boolean = true,
     /** Next/Previous behave like fast-forward/rewind (Musicolet 6.14): useful for headphones and car controls. */
     val nextPrevMode: NextPrevMode = NextPrevMode.SKIP,

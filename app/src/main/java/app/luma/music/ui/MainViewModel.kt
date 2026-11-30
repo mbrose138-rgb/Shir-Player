@@ -13,6 +13,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import app.luma.music.LockScreenActivity
+import android.content.Intent
+import app.luma.music.data.db.playsIn
 import androidx.lifecycle.viewModelScope
 import app.luma.music.LumaApp
 import app.luma.music.backup.MusicoletImporter
@@ -57,6 +60,9 @@ enum class StatPeriod { TODAY, WEEK, MONTH, YEAR, ALL }
 
 
 @OptIn(ExperimentalCoroutinesApi::class)
+/** Something the Undo bar can take back. */
+class UndoItem(val text: String, val run: () -> Unit)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     internal val c = (app as LumaApp).container
     val engine = c.engine
@@ -122,6 +128,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var scanning by mutableStateOf(false)
     var lastScan by mutableStateOf<ScanResult?>(null)
     var message by mutableStateOf<String?>(null)
+    var undo by mutableStateOf<UndoItem?>(null)
+    fun offerUndo(text: String, run: () -> Unit) { undo = UndoItem(text, run) }
+    private var trashed: List<TrackEntity> = emptyList()
+    private var restoring = false
+    /** Called when the system's move-to-bin / restore dialog finishes with OK. */
+    fun afterTrashRequest() {
+        if (restoring) { restoring = false; message = "Restored"; return }
+        val t = trashed
+        if (t.isEmpty()) { message = "Done"; return }
+        offerUndo(if (t.size == 1) "Moved \"${t.first().title}\" to bin" else "Moved ${t.size} files to bin") { restoreTrashed(t) }
+    }
+    private fun restoreTrashed(t: List<TrackEntity>) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return
+        restoring = true
+        deleteRequest = android.provider.MediaStore.createTrashRequest(getApplication<Application>().contentResolver, t.map { Uri.parse(it.uri) }, false).intentSender
+    }
+
+    /** Opens Shir Player's lock screen now so it can be checked (settings → Interface). */
+    fun testLockScreen() {
+        getApplication<Application>().startActivity(Intent(getApplication<Application>(), LockScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     fun updateSettings(f: (AppSettings) -> AppSettings) = viewModelScope.launch { c.settings.update(f) }
 
@@ -143,7 +170,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ListKind.YEAR -> rows.filter { it.track.year.toString() == id }.sortedBy { it.track.title.lowercase() }
         ListKind.FOLDER -> rows.filter { it.track.folder == id }.sortedBy { it.track.path.substringAfterLast('/').lowercase() }
         ListKind.FAVOURITES -> rows.filter { it.favourite == true }
-        ListKind.MOST_PLAYED -> rows.filter { (it.playsTotal ?: 0) > 0 }.sortedByDescending { it.playsTotal }.take(100)
+        ListKind.MOST_PLAYED -> { val per = settings.value.mostPlayedPeriod; rows.filter { it.playsIn(per) > 0 }.sortedByDescending { it.playsIn(per) }.take(100) }
         ListKind.RECENTLY_PLAYED -> { val since = System.currentTimeMillis() - settings.value.recentlyPlayedDays * 86_400_000L
             rows.filter { (it.lastPlayedAt ?: 0) > since }.sortedByDescending { it.lastPlayedAt } }
         ListKind.RECENTLY_ADDED -> { val since = System.currentTimeMillis() - settings.value.recentlyAddedDays * 86_400_000L
@@ -163,7 +190,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             SongSort.DATE_ADDED -> rows.sortedByDescending { it.track.dateAdded }
             SongSort.DATE_MODIFIED -> rows.sortedByDescending { it.track.dateModified }
             SongSort.DURATION -> rows.sortedByDescending { it.track.durationMs }
-            SongSort.MOST_PLAYED -> rows.sortedByDescending { it.playsTotal ?: 0 }
+            SongSort.MOST_PLAYED -> { val per = settings.value.mostPlayedPeriod; rows.sortedByDescending { it.playsIn(per) } }
             SongSort.LAST_PLAYED -> rows.sortedByDescending { it.lastPlayedAt ?: 0 }
             SongSort.LEAST_PLAYED -> rows.sortedWith(compareBy<TrackRow> { it.playsTotal ?: 0 }.thenBy { sortKey(it.track.title) })
             SongSort.FOLDER_PATH -> rows.sortedWith(compareBy<TrackRow> { it.track.folder.lowercase() }.thenBy { it.track.path.substringAfterLast('/').lowercase() })
@@ -179,10 +206,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun shuffle(source: String, list: List<TrackEntity>) = engine.playFrom(source, list, 0, shuffle = true)
     fun playNext(list: List<TrackEntity>) { engine.playNext(list); message = "${list.size} to play next" }
     fun addToQueue(list: List<TrackEntity>) { engine.addToQueue(list); message = "${list.size} added to queue" }
+    fun removeFromQueueUndoable(i: Int) {
+        val (t, at) = engine.removeFromQueue(i) ?: return
+        offerUndo("Removed \"${t.title}\" from queue") { engine.restoreToQueue(t, at) }
+    }
     fun switchQueue(id: Long) = viewModelScope.launch { engine.switchQueue(id) }
 
     fun toggleFavourite(keys: List<String>, fav: Boolean) = viewModelScope.launch { c.repo.setFavourite(keys, fav) }
-    fun hide(keys: List<String>) = viewModelScope.launch { c.db.tracks().setHidden(keys, true); message = "${keys.size} hidden from library" }
+    fun hide(keys: List<String>) = viewModelScope.launch {
+        c.db.tracks().setHidden(keys, true)
+        offerUndo("${keys.size} hidden from library") { viewModelScope.launch { c.db.tracks().setHidden(keys, false) } }
+    }
     fun resetCounts(keys: List<String>) = viewModelScope.launch { c.db.stats().resetCounts(keys) }
 
     fun createPlaylist(name: String, tracks: List<TrackEntity>) = viewModelScope.launch {
@@ -258,7 +292,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val uris = tracks.map { Uri.parse(it.uri) }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            deleteRequest = android.provider.MediaStore.createDeleteRequest(app.contentResolver, uris).intentSender
+            trashed = tracks; restoring = false
+            deleteRequest = android.provider.MediaStore.createTrashRequest(app.contentResolver, uris, true).intentSender
         } else viewModelScope.launch {
             var n = 0
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

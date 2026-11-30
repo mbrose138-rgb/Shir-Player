@@ -143,3 +143,17 @@ Unverified until a device build: everything above has been written but never com
 - Per-file skip silence, m4b scanning, hold-to-change skip length, compact layout for small screens (< 620 dp tall).
 - Notification: three configurable button slots (favourite, rewind, forward, loop, next, shuffle, repeat), background (system / album art / light / dark), close button.
 - Pixel Player default palette (navy) and a contrast guard on every theme.
+
+## Batch: Pixel-style player and lists
+- Player: Pixel Player layout (Now Playing top bar, bar with skip/shuffle/repeat/favourite/more), swipe down to close, swipe artwork to change song, option to hide the bar, art shrinks to fit.
+- Lists: animated bars on the playing song, long-press tab names, A-Z fast scroller, vibrations.
+- Queue: drag handle to reorder, swipe to remove. Predictive back. Lock screen swipe-up and a test button.
+- Most played can cover this week / month / year / all time (page chips and Settings → Library); play-count badge in every song row with a setting to hide it.
+
+## Batch: small-screen layout and consistency
+- Player hides the nav bar (more artwork); Home icon in the player top bar.
+- Songs tab: Shuffle + sort in one row; quick-search row dropped (Search is in the top bar).
+- Home: compact "Your Mix" hero and collage under 620 dp tall; accents follow the theme.
+- Song cards setting (default on) for lists and the queue; queue rows show playing bars and play counts.
+- Undo bar for queue removal, hide, and delete (delete moves to the bin on Android 11+).
+- Artists show the art of their most-played album (fallback: any album).

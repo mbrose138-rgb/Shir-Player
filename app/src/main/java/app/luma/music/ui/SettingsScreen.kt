@@ -201,6 +201,16 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
             PChoice("Album grid columns", listOf("Automatic", "2", "3", "4"), listOf(0, 2, 3, 4).indexOf(s.albumGridColumns).coerceAtLeast(0)) { i ->
                 u { it.copy(albumGridColumns = listOf(0, 2, 3, 4)[i]) } },
             PSwitch("Back button returns to the previous tab", "Off: Back from Library or Playing goes straight to Home", s.backReturnsToPreviousTab) { v -> u { it.copy(backReturnsToPreviousTab = v) } },
+            PSwitch("Swipe down to close the player", null, s.swipeDownClosesPlayer) { v -> u { it.copy(swipeDownClosesPlayer = v) } },
+            PSwitch("Swipe the artwork to change song", "Left for next, right for previous", s.swipeArtChangesSong) { v -> u { it.copy(swipeArtChangesSong = v) } },
+            PSwitch("Player buttons bar", "Shuffle, repeat, favourite and more in a bar under the main buttons. Off puts them in the top bar", s.playerSecondaryBar) { v -> u { it.copy(playerSecondaryBar = v) } },
+            PSwitch("Vibrate on play, skip and long press", null, s.hapticFeedback) { v -> u { it.copy(hapticFeedback = v) } },
+            PAction("Test the Shir Player lock screen", "Opens it now so you can check it looks right. Lock the phone while playing to check it appears by itself") {
+                vm.testLockScreen()
+            },
+            PChoice("Most played covers", listOf("This week", "This month", "This year", "All time"), s.mostPlayedPeriod.ordinal) { i -> u { it.copy(mostPlayedPeriod = app.luma.music.data.PlayPeriod.entries[i]) } },
+            PSwitch("Song cards", "Each song sits in its own rounded card; off gives flat rows", s.songCards) { v -> u { it.copy(songCards = v) } },
+            PSwitch("Show play counts in song lists", "A small badge next to each song's menu button", s.showPlayCounts) { v -> u { it.copy(showPlayCounts = v) } },
             PSwitch("Shir Player lock screen", "Shows a Shir Player screen with artwork and controls over the lock screen while music plays", s.shirLockScreen) { v -> u { it.copy(shirLockScreen = v) } },
             PSwitch("Show tabs as icons", "Library tab bar uses icons; the selected tab also shows its name", s.tabsAsIcons) { v -> u { it.copy(tabsAsIcons = v) } },
             PSwitch("Confirm before exiting", "Press Back twice to leave the app", s.confirmExit) { v -> u { it.copy(confirmExit = v) } },
@@ -389,9 +399,9 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>): List<SettingsPageD
 
     val interfacePage = SettingsPageDef("interface", "Interface", "Theme, colours, lists, tabs, menus", ic.Palette,
         listOf<Pref>(PHeader("Look")) + pick("Theme", "Colour theme", "Now Playing background", "Blur strength", "Background dimming",
-            "Colour the player from artwork", "Progress bar", "Artwork shape in player", "Keep screen on in player", "Volume slider in player") +
-        PHeader("Lists") + pick("Show artwork in lists", "Compact lists", "Album grid columns") +
-        PHeader("Tabs and Home") + pick("Shir Player lock screen", "Show tabs as icons", "Library tabs", "Listening stats", "Smart Mix", "Transitions") +
+            "Colour the player from artwork", "Progress bar", "Artwork shape in player", "Player buttons bar", "Swipe down to close the player", "Swipe the artwork to change song", "Vibrate on play, skip and long press", "Keep screen on in player", "Volume slider in player") +
+        PHeader("Lists") + pick("Show artwork in lists", "Song cards", "Show play counts in song lists", "Compact lists", "Album grid columns") +
+        PHeader("Tabs and Home") + pick("Shir Player lock screen", "Test the Shir Player lock screen", "Show tabs as icons", "Library tabs", "Listening stats", "Smart Mix", "Transitions") +
         PHeader("Options and menus") + PNav("Song menu", "Choose which options appear in menus", "menu"))
 
     val playback = SettingsPageDef("playback", "Playback", "Buttons, speed, shuffle, fades, sleep", ic.PlayCircle,
@@ -417,7 +427,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>): List<SettingsPageD
         listOf<Pref>(PHeader("Hidden")) + pick("Hidden songs") +
         PHeader("Tags and names") + pick("Artist separators", "Group albums by album artist", "Ignore \"The\", \"A\", \"An\" when sorting",
             "Use file name as title", "Hide website clutter in tags") +
-        PHeader("Recent lists") + pick("\"Recently added\" covers", "\"Recently played\" covers") +
+        PHeader("Recent lists") + pick("Most played covers", "\"Recently added\" covers", "\"Recently played\" covers") +
         PHeader("Lyrics") + pick("Text size", "Follow the song"))
 
     val queues = SettingsPageDef("queues", "Queues", "Multiple queues, duplicates", Icons.AutoMirrored.Rounded.QueueMusic,

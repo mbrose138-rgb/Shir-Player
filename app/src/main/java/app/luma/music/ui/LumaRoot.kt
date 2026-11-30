@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.luma.music.data.db.TrackEntity
 
@@ -107,8 +108,14 @@ fun LumaRoot(vm: MainViewModel) {
         if (now2 - lastBack < 2000) (ctx as? Activity)?.finish()
         else { lastBack = now2; Toast.makeText(ctx, "Press Back again to exit", Toast.LENGTH_SHORT).show() }
     }
-    BackHandler(enabled = vm.selection.isNotEmpty() || vm.stack.isNotEmpty() || vm.tab != Tab.HOME || (vm.tab == Tab.PLAYING && vm.showQueues)) {
-        if (vm.tab == Tab.PLAYING && vm.showQueues && vm.stack.isEmpty()) vm.showQueues = false else vm.back()
+    // Predictive back: while swiping back from a page the page shrinks a little, so you can see where you're going.
+    var backProgress by remember { mutableStateOf(0f) }
+    androidx.activity.compose.PredictiveBackHandler(enabled = vm.selection.isNotEmpty() || vm.stack.isNotEmpty() || vm.tab != Tab.HOME || (vm.tab == Tab.PLAYING && vm.showQueues)) { events ->
+        try {
+            events.collect { e -> backProgress = e.progress }
+            backProgress = 0f
+            if (vm.tab == Tab.PLAYING && vm.showQueues && vm.stack.isEmpty()) vm.showQueues = false else vm.back()
+        } catch (c: kotlinx.coroutines.CancellationException) { backProgress = 0f; throw c }
     }
     // Engine notices, e.g. "Volume is zero" (Musicolet 6.2)
     val notice by vm.engine.notice.collectAsStateWithLifecycle()
@@ -118,15 +125,17 @@ fun LumaRoot(vm: MainViewModel) {
     LaunchedEffect(vm.message) { vm.message?.let { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show(); vm.message = null } }
 
     val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
-        if (r.resultCode == Activity.RESULT_OK) { vm.message = "Deleted"; vm.rescan() }
+        if (r.resultCode == Activity.RESULT_OK) { vm.afterTrashRequest(); vm.rescan() }
     }
     LaunchedEffect(vm.deleteRequest) { vm.deleteRequest?.let { deleteLauncher.launch(IntentSenderRequest.Builder(it).build()); vm.deleteRequest = null } }
 
     val conflict by vm.engine.conflict.collectAsStateWithLifecycle()
     val preview by vm.engine.preview.collectAsStateWithLifecycle()
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalListStyle provides ListStyle(settings.showArtworkInLists, settings.compactRows)) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalListStyle provides ListStyle(settings.showArtworkInLists, settings.compactRows, settings.hapticFeedback, settings.showPlayCounts, settings.songCards)) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).graphicsLayer {
+        val sc = 1f - 0.08f * backProgress; scaleX = sc; scaleY = sc; alpha = 1f - 0.25f * backProgress
+    }) {
         androidx.compose.animation.AnimatedContent(
             targetState = RootDest(vm.stack.size, top, if (top == null) vm.tab else null),
             transitionSpec = { rootTransition(initialState, targetState) },
@@ -168,7 +177,8 @@ fun LumaRoot(vm: MainViewModel) {
                 enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(300)) { it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
                 exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(300)) { it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
             ) { MiniPlayer(vm) }
-            NavBar(vm)
+            vm.undo?.let { u -> UndoBar(u) { vm.undo = null } }
+            if (!onPlayer) NavBar(vm)
         }
     }
     }
@@ -220,6 +230,18 @@ fun LumaRoot(vm: MainViewModel) {
             text = { Text(list.take(5).joinToString("\n") { it.title } + if (list.size > 5) "\n…" else "") },
             confirmButton = { TextButton({ vm.deleteFiles(list); vm.selection.clear(); vm.confirmDelete = null }) { Text("Delete") } },
             dismissButton = { TextButton({ vm.confirmDelete = null }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+private fun UndoBar(u: UndoItem, dismiss: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    LaunchedEffect(u) { kotlinx.coroutines.delay(5000); dismiss() }
+    Surface(shape = RoundedCornerShape(16.dp), color = cs.inverseSurface, contentColor = cs.inverseOnSurface) {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(u.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+            TextButton({ dismiss(); u.run() }) { Text("Undo", color = cs.inversePrimary) }
+        }
     }
 }
 

@@ -39,6 +39,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
@@ -90,8 +92,18 @@ private fun LockScreen(s: app.luma.music.playback.NowPlaying, onPlay: () -> Unit
     val cs = MaterialTheme.colorScheme
     val t = s.track
     var drag by remember { mutableStateOf<Float?>(null) }
-    val now = remember { Date() }
-    Box(Modifier.fillMaxSize().background(cs.background)) {
+    var now by remember { mutableStateOf(Date()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(15_000); now = Date() } }
+    var lift by remember { mutableStateOf(0f) }
+    Box(Modifier.fillMaxSize().background(cs.background)
+        .pointerInput(Unit) {
+            androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                onDragStart = { lift = 0f },
+                onDragEnd = { if (lift < -300f) onClose() else lift = 0f },
+                onDragCancel = { lift = 0f },
+            ) { _, dy -> lift = (lift + dy).coerceAtMost(0f) }
+        }
+        .graphicsLayer { translationY = lift * 0.6f; alpha = 1f + lift / 1500f }) {
         if (t != null) AsyncImage(t.artUri(), null, Modifier.fillMaxSize().blur(48.dp).alpha(0.35f), contentScale = ContentScale.Crop)
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
@@ -117,7 +129,8 @@ private fun LockScreen(s: app.luma.music.playback.NowPlaying, onPlay: () -> Unit
                 }
                 IconButton(onNext, Modifier.size(52.dp)) { Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(32.dp), tint = cs.onBackground) }
             }
-            IconButton(onClose) { Icon(Icons.Rounded.KeyboardArrowUp, "Unlock", tint = cs.onSurfaceVariant) }
+            Icon(Icons.Rounded.KeyboardArrowUp, "Swipe up to unlock", tint = cs.onSurfaceVariant)
+            Text("Swipe up to unlock", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
         }
     }
 }

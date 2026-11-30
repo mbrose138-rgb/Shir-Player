@@ -16,6 +16,9 @@ data class TrackRow(
     val playsWeek: Int?,
     val playsMonth: Int?,
     val playsYear: Int?,
+    val weekId: Int?,
+    val monthId: Int?,
+    val yearId: Int?,
     val lastPlayedAt: Long?,
     val lastPositionMs: Long?,
     val favourite: Boolean?,
@@ -24,7 +27,7 @@ data class TrackRow(
 @Dao
 interface TrackDao {
     @Query(
-        """SELECT t.*, s.playsTotal, s.playsWeek, s.playsMonth, s.playsYear, s.lastPlayedAt,
+        """SELECT t.*, s.playsTotal, s.playsWeek, s.playsMonth, s.playsYear, s.weekId, s.monthId, s.yearId, s.lastPlayedAt,
                   s.lastPositionMs, s.favourite
            FROM tracks t LEFT JOIN track_stats s ON s.`key` = t.`key`
            WHERE t.present = 1 AND t.hidden = 0"""
@@ -288,4 +291,13 @@ interface RekeyDao {
         if (from == to) return
         stats(from, to); events(from, to); queueItems(from, to); playlistItems(from, to); bookmarks(from, to); lyrics(from, to); extras(from, to)
     }
+}
+
+
+/** Plays within a span; a counter from an earlier week, month or year no longer counts. */
+fun TrackRow.playsIn(p: app.luma.music.data.PlayPeriod, now: Long = System.currentTimeMillis()): Int = when (p) {
+    app.luma.music.data.PlayPeriod.WEEK -> if (weekId == app.luma.music.data.Periods.weekId(now)) playsWeek ?: 0 else 0
+    app.luma.music.data.PlayPeriod.MONTH -> if (monthId == app.luma.music.data.Periods.monthId(now)) playsMonth ?: 0 else 0
+    app.luma.music.data.PlayPeriod.YEAR -> if (yearId == app.luma.music.data.Periods.yearId(now)) playsYear ?: 0 else 0
+    app.luma.music.data.PlayPeriod.ALL -> playsTotal ?: 0
 }

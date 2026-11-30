@@ -122,7 +122,12 @@ fun Artwork(
 
 /** Initials avatar used for artists (no artist photos without an online source). */
 @Composable
-fun InitialsAvatar(name: String, modifier: Modifier = Modifier, size: Dp? = 48.dp) {
+fun InitialsAvatar(name: String, modifier: Modifier = Modifier, size: Dp? = 48.dp, art: Any? = null) {
+    if (art != null) {
+        val am = (if (size != null) modifier.size(size) else modifier.fillMaxWidth()).aspectRatio(1f)
+        Artwork(art, am, shape = CircleShape)
+        return
+    }
     val hues = listOf(0xFF3E5560, 0xFF5C3B3B, 0xFF384A33, 0xFF4A3F5E, 0xFF5E4B2A, 0xFF4B6470)
     val bg = Color(hues[(name.hashCode() and 0x7fffffff) % hues.size])
     val initials = name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" }
@@ -142,15 +147,25 @@ fun TrackRowItem(
     playing: Boolean = false,
     selectionMode: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
+    plays: Int = row.playsTotal ?: 0,
+    /** False while paused: the bars stand still. */
+    moving: Boolean = true,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMenu: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val view = androidx.compose.ui.platform.LocalView.current
+    val haptics = LocalListStyle.current.haptics
+    val cards = LocalListStyle.current.cards
     Row(
         Modifier.fillMaxWidth()
-            .background(if (selected) cs.secondaryContainer else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .then(if (cards) Modifier.padding(horizontal = 8.dp, vertical = 2.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) else Modifier)
+            .background(if (selected) cs.secondaryContainer else if (cards) cs.surfaceContainer else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = {
+                if (haptics) view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                onLongClick()
+            })
             .padding(start = 12.dp, end = 2.dp, top = if (LocalListStyle.current.compact) 2.dp else 5.dp, bottom = if (LocalListStyle.current.compact) 2.dp else 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -167,6 +182,9 @@ fun TrackRowItem(
             Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
+        if (playing && !selectionMode) PlayingBars(cs.primary, Modifier.padding(end = 4.dp), moving)
+        if (style.showPlays && plays > 0) Text("$plays", Modifier.padding(end = 2.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(cs.surfaceVariant).padding(horizontal = 7.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
         if (!selectionMode) IconButton(onClick = onMenu, modifier = Modifier.size(40.dp)) {
             Icon(Icons.Rounded.MoreVert, "More", tint = cs.onSurfaceVariant)
         } else Spacer(Modifier.width(10.dp))
@@ -174,7 +192,7 @@ fun TrackRowItem(
 }
 
 /** List appearance from settings, provided by LumaRoot. */
-data class ListStyle(val showArt: Boolean = true, val compact: Boolean = false)
+data class ListStyle(val showArt: Boolean = true, val compact: Boolean = false, val haptics: Boolean = true, val showPlays: Boolean = true, val cards: Boolean = false)
 val LocalListStyle = androidx.compose.runtime.staticCompositionLocalOf { ListStyle() }
 
 /** Small list/grid switch shown in the header row of Albums and Artists. */
@@ -395,3 +413,20 @@ fun CircleIconButton(icon: ImageVector, desc: String, container: Color = Materia
 }
 
 val PillShape = RoundedCornerShape(50)
+
+
+/** Three little bars that bounce, shown on the song that is playing. */
+@Composable
+fun PlayingBars(color: Color, modifier: Modifier = Modifier, moving: Boolean = true) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "bars")
+    val a by t.animateFloat(0.3f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(520), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
+    val b by t.animateFloat(1f, 0.35f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(430), androidx.compose.animation.core.RepeatMode.Reverse), label = "b")
+    val c by t.animateFloat(0.5f, 0.95f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(610), androidx.compose.animation.core.RepeatMode.Reverse), label = "c")
+    androidx.compose.foundation.Canvas(modifier.size(width = 16.dp, height = 16.dp)) {
+        val w = size.width / 5f
+        (if (moving) listOf(a, b, c) else listOf(0.45f, 0.8f, 0.6f)).forEachIndexed { i, f ->
+            val h = size.height * f
+            drawRoundRect(color, androidx.compose.ui.geometry.Offset(i * 2 * w, size.height - h), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(w / 2))
+        }
+    }
+}

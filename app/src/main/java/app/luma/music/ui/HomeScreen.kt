@@ -64,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import app.luma.music.data.db.playsIn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -90,8 +91,11 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
-private val Peach = Color(0xFFE8B4A0); private val OnPeach = Color(0xFF3D1A0E)
-private val Lilac = Color(0xFFC9C2F0); private val OnLilac = Color(0xFF1F1A4A)
+// Home accents follow the current theme instead of fixed peach/lilac, so they never clash.
+private val Peach: Color @Composable get() = MaterialTheme.colorScheme.primary
+private val OnPeach: Color @Composable get() = MaterialTheme.colorScheme.onPrimary
+private val Lilac: Color @Composable get() = MaterialTheme.colorScheme.tertiary
+private val OnLilac: Color @Composable get() = MaterialTheme.colorScheme.onTertiary
 
 private data class HomeNow(val key: String?, val queueId: Long)
 
@@ -105,6 +109,7 @@ fun HomeScreen(vm: MainViewModel) {
     val queues by vm.queues.collectAsStateWithLifecycle()
     val homeSt by vm.settings.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
+    val shortScreen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 620
     val mix = remember(rows) {
         val top = rows.filter { (it.playsTotal ?: 0) > 0 }.sortedByDescending { it.playsTotal }.take(40)
         (top + rows.shuffled().take(50)).distinctBy { it.track.key }.take(50).shuffled()
@@ -164,15 +169,22 @@ fun HomeScreen(vm: MainViewModel) {
             }
         }
         item {
-            Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 34.dp)) {
+            val subtitle = if (mix.isEmpty()) "Scan your music to build it" else "Today's mix for you"
+            val playMix = { if (mix.isNotEmpty()) vm.play("Your Mix", mix.map { it.track }, 0) else vm.rescan() }
+            if (shortScreen) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Your Mix", fontSize = 26.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+                Surface(onClick = playMix, shape = CircleShape, color = cs.primary, modifier = Modifier.size(46.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PlayArrow, "Play your mix", tint = cs.onPrimary, modifier = Modifier.size(22.dp)) }
+                }
+            } else Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 34.dp)) {
                 Column {
                     Text("Your\nMix", fontSize = 54.sp, lineHeight = 50.sp, fontWeight = FontWeight.Medium, letterSpacing = (-1.5).sp)
-                    Text(if (mix.isEmpty()) "Scan your music to build it" else "Today's mix for you",
-                        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
+                    Text(subtitle, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
                 }
-                Surface(
-                    onClick = { if (mix.isNotEmpty()) vm.play("Your Mix", mix.map { it.track }, 0) else vm.rescan() },
-                    shape = CircleShape, color = cs.primary, modifier = Modifier.align(Alignment.BottomEnd).size(80.dp),
+                Surface(onClick = playMix, shape = CircleShape, color = cs.primary, modifier = Modifier.align(Alignment.BottomEnd).size(80.dp),
                 ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PlayArrow, "Play your mix", tint = cs.onPrimary, modifier = Modifier.size(34.dp)) } }
             }
         }
@@ -269,7 +281,7 @@ fun HomeScreen(vm: MainViewModel) {
                     items(artists, key = { it.name }) { a ->
                         Column(Modifier.width(threeUp).clip(MaterialTheme.shapes.medium).clickable { vm.open(Screen.Detail(ListKind.ARTIST, a.name, a.name)) },
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            InitialsAvatar(a.name, size = threeUp)
+                            InitialsAvatar(a.name, size = threeUp, art = a.art)
                             Text(a.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("%.0f%%".format(a.share * 100), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                         }
@@ -391,7 +403,7 @@ private fun SmartMixSheet(vm: MainViewModel, rows: List<TrackRow>, onDismiss: ()
             val month = System.currentTimeMillis() - 30L * 86_400_000
             Text("Or try", Modifier.padding(top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item { MixChip("Most played") { go("Most played", rows.filter { (it.playsTotal ?: 0) > 0 }.sortedByDescending { it.playsTotal }.take(60)) } }
+                item { MixChip("Most played") { val per = vm.settings.value.mostPlayedPeriod; go("Most played", rows.filter { it.playsIn(per) > 0 }.sortedByDescending { it.playsIn(per) }.take(60)) } }
                 item { MixChip("Forgotten") { go("Forgotten", rows.filter { (it.playsTotal ?: 0) > 2 && (it.lastPlayedAt ?: 0) < month }) } }
                 item { MixChip("Favourites") { go("Favourites", rows.filter { it.favourite == true }) } }
                 item { MixChip("Never played") { go("Never played", rows.filter { (it.playsTotal ?: 0) == 0 }) } }
@@ -432,6 +444,7 @@ private fun MixChip(label: String, onClick: () -> Unit) {
 /** Fade-out / fade-in between songs. (Overlapping crossfade isn't implemented yet; see docs/PARITY.md.) */
 @Composable
 private fun TransitionsCard(vm: MainViewModel) {
+    val peachC = Peach; val lilacC = Lilac
     val s by vm.settings.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     var secs by remember(s.fadeMs) { mutableFloatStateOf(s.fadeMs / 1000f) }
@@ -461,9 +474,9 @@ private fun TransitionsCard(vm: MainViewModel) {
                     }
                     if (!out) lineTo(w, top)
                 }
-                drawPath(curvePath(true), Peach, style = Stroke(4f))
-                drawPath(curvePath(false), Lilac, style = Stroke(4f))
-                drawCircle(Peach, 5f, Offset(w * 0.30f, top)); drawCircle(Lilac, 5f, Offset(w * 0.70f, top))
+                drawPath(curvePath(true), peachC, style = Stroke(4f))
+                drawPath(curvePath(false), lilacC, style = Stroke(4f))
+                drawCircle(peachC, 5f, Offset(w * 0.30f, top)); drawCircle(lilacC, 5f, Offset(w * 0.70f, top))
             }
             Slider(secs, { secs = it }, valueRange = 0.5f..10f, enabled = s.fadeEnabled,
                 onValueChangeFinished = { vm.updateSettings { it.copy(fadeMs = (secs * 1000).toLong()) } })
@@ -482,14 +495,15 @@ private fun TransitionsCard(vm: MainViewModel) {
 /** Three artworks in PixelPlayer-like shapes (circle, tilted pill, circle). Each is a centred 1:1 crop. */
 @Composable
 private fun Collage(items: List<TrackRow>, onPlay: (Int) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().height(250.dp).padding(horizontal = 12.dp).padding(top = 18.dp)) {
+    val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 620
+    BoxWithConstraints(Modifier.fillMaxWidth().height(if (short) 140.dp else 250.dp).padding(horizontal = 12.dp).padding(top = if (short) 8.dp else 18.dp)) {
         val w = maxWidth
-        val small = 66.dp; val pillW = w * 0.52f
+        val small = if (short) 48.dp else 66.dp; val pillW = if (short) w * 0.36f else w * 0.52f
         Box(Modifier.offset(0.dp, 0.dp).clip(CircleShape).clickable { onPlay(0) }) { Artwork(items[0].track.artUri(), size = small, shape = CircleShape) }
         Box(Modifier.offset(w * 0.24f, 4.dp).rotate(-32f).clip(RoundedCornerShape(pillW / 2)).clickable { onPlay(1) }) {
             Artwork(items[1].track.artUri(), size = pillW, shape = RoundedCornerShape(pillW / 2), aspect = 0.7f)
         }
-        Box(Modifier.offset(w - small, 118.dp).clip(CircleShape).clickable { onPlay(2) }) { Artwork(items[2].track.artUri(), size = small, shape = CircleShape) }
+        Box(Modifier.offset(w - small, if (short) 70.dp else 118.dp).clip(CircleShape).clickable { onPlay(2) }) { Artwork(items[2].track.artUri(), size = small, shape = CircleShape) }
     }
 }
 
