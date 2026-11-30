@@ -42,7 +42,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
@@ -64,8 +64,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.painterResource
-import app.luma.music.R
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,9 +107,7 @@ fun LibraryScreen(vm: MainViewModel) {
         if (vm.selection.isNotEmpty() && pages.getOrNull(pager.currentPage) == "Songs") SelectionBar(vm, rows)
         if (vm.scanning) PixelProgressBar(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).clip(CircleShape).background(cs.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_launcher_fg), "Shir Player", Modifier.size(30.dp), tint = androidx.compose.ui.graphics.Color.Unspecified)
-            }
+            CircleIconButton(Icons.Rounded.MoreVert, "Settings") { vm.open(Screen.Settings) }
             LazyRow(Modifier.weight(1f), state = chipRow, contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 itemsIndexed(pages) { i, p ->
                     val sel = pager.currentPage == i
@@ -129,8 +125,6 @@ fun LibraryScreen(vm: MainViewModel) {
                 }
             }
             CircleIconButton(Icons.Rounded.Search, "Search") { vm.open(Screen.Search) }
-            Spacer(Modifier.size(6.dp))
-            CircleIconButton(Icons.Rounded.Settings, "Settings") { vm.open(Screen.Settings) }
         }
         androidx.compose.foundation.pager.HorizontalPager(pager,
             Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 8.dp)

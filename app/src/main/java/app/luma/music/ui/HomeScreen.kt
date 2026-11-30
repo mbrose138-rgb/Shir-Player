@@ -43,7 +43,7 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -159,13 +159,13 @@ fun HomeScreen(vm: MainViewModel) {
 
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 144.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircleIconButton(Icons.Rounded.MoreVert, "Settings", size = 40.dp) { vm.open(Screen.Settings) }
+                Spacer(Modifier.width(8.dp))
                 val h = java.time.LocalTime.now().hour
                 Text(when (h) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; in 18..22 -> "Good evening"; else -> "Up late?" },
                     Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 CircleIconButton(Icons.Rounded.Search, "Search", size = 40.dp) { vm.open(Screen.Search) }
-                Spacer(Modifier.width(8.dp))
-                CircleIconButton(Icons.Rounded.Settings, "Settings", size = 40.dp) { vm.open(Screen.Settings) }
             }
         }
         item {

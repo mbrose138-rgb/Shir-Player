@@ -132,7 +132,10 @@ fun LumaRoot(vm: MainViewModel) {
     val conflict by vm.engine.conflict.collectAsStateWithLifecycle()
     val preview by vm.engine.preview.collectAsStateWithLifecycle()
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalListStyle provides ListStyle(settings.showArtworkInLists, settings.compactRows, settings.hapticFeedback, settings.showPlayCounts, settings.songCards)) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalListStyle provides ListStyle(settings.showArtworkInLists, settings.compactRows, settings.hapticFeedback, settings.showPlayCounts, settings.songCards),
+        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+    ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).graphicsLayer {
         val sc = 1f - 0.08f * backProgress; scaleX = sc; scaleY = sc; alpha = 1f - 0.25f * backProgress
     }) {
