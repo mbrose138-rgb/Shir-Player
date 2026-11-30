@@ -38,11 +38,26 @@ class MediaScanner(private val context: Context, private val db: LumaDatabase) {
      * app), waits for it, then scans as usual.
      */
     suspend fun forceRefresh() = withContext(Dispatchers.IO) {
-        val paths = db.tracks().allPresent().map { it.path }.filter { it.isNotEmpty() }
+        val paths = (db.tracks().allPresent().map { it.path }.filter { it.isNotEmpty() } + findUnindexedAudiobooks()).distinct()
         if (paths.isEmpty()) return@withContext
         val left = java.util.concurrent.CountDownLatch(paths.size)
         android.media.MediaScannerConnection.scanFile(context, paths.toTypedArray(), null) { _, _ -> left.countDown() }
         left.await(2, java.util.concurrent.TimeUnit.MINUTES)
+    }
+
+    /**
+     * Some Android versions don't index .m4b audiobooks at all. With "All files access", look for them on
+     * internal storage and SD cards so a forced rescan can hand them to Android's media scanner.
+     */
+    private fun findUnindexedAudiobooks(): List<String> {
+        if (!AudioFiles.hasFullAccess(context)) return emptyList()
+        val roots = context.getExternalFilesDirs(null).filterNotNull().mapNotNull { d -> d.absolutePath.substringBefore("/Android/", "").takeIf { it.isNotEmpty() } }.distinct()
+        return roots.flatMap { r ->
+            runCatching {
+                java.io.File(r).walkTopDown().onEnter { !it.name.startsWith(".") && it.name != "Android" }
+                    .filter { it.isFile && it.extension.equals("m4b", ignoreCase = true) }.map { it.path }.toList()
+            }.getOrDefault(emptyList())
+        }
     }
 
     suspend fun scan(settings: AppSettings): ScanResult = withContext(Dispatchers.IO) {
@@ -59,7 +74,12 @@ class MediaScanner(private val context: Context, private val db: LumaDatabase) {
             if (modern) add("genre")
         }.toTypedArray()
 
-        val selection = if (settings.includeNonMusicAudio) null else "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+        // Audiobooks (.m4b) are flagged "not music" by Android, so they're always let through.
+        val selection = if (settings.includeNonMusicAudio) null else buildString {
+            append("${MediaStore.Audio.Media.IS_MUSIC} != 0")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) append(" OR ${MediaStore.Audio.Media.IS_AUDIOBOOK} != 0")
+            append(" OR ${MediaStore.Audio.Media.DISPLAY_NAME} LIKE '%.m4b'")
+        }
         val minMs = settings.minScanDurationSec * 1000L
         val excluded = settings.excludedFolders.map { TrackKeys.fromPath(it).trimEnd('/') + "/" }
         val out = ArrayList<TrackEntity>()

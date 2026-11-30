@@ -60,7 +60,9 @@ class EqualizerController(private val context: Context, private val db: LumaData
     private var engine = EqEngine.LUMA
     private var lumaBands = 10
     private var balance = 0f
-    var onHeadsetConnected: (() -> Unit)? = null
+    /** Called when an output device connects: (isBluetooth, isWiredOrAux). Not called for devices already present at start-up. */
+    var onHeadsetConnected: ((Boolean, Boolean) -> Unit)? = null
+    private var firstDeviceCallbackDone = false
     private val audio = context.getSystemService(AudioManager::class.java)
 
     fun attach(sessionId: Int, perDeviceEnabled: () -> Boolean) {
@@ -82,7 +84,12 @@ class EqualizerController(private val context: Context, private val db: LumaData
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
             onOutputChanged()
-            if (added.any { it.isSink && it.type in HEADSET_TYPES }) onHeadsetConnected?.invoke()
+            // The first callback lists devices that were already connected; only later ones are real connections.
+            if (!firstDeviceCallbackDone) { firstDeviceCallbackDone = true; return }
+            val sinks = added.filter { it.isSink }
+            val bt = sinks.any { it.type in BLUETOOTH_TYPES }
+            val wired = sinks.any { it.type in WIRED_TYPES }
+            if (bt || wired) onHeadsetConnected?.invoke(bt, wired)
         }
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = onOutputChanged()
     }
@@ -199,6 +206,9 @@ class EqualizerController(private val context: Context, private val db: LumaData
 
     companion object {
         const val GLOBAL = "__global__"
+        val BLUETOOTH_TYPES = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 26 /* TYPE_BLE_HEADSET, API 31 */)
+        val WIRED_TYPES = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_AUX_LINE,
+            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE)
         val HEADSET_TYPES = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
     }
 }

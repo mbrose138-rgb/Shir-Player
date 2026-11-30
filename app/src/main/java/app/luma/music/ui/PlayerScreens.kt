@@ -115,9 +115,9 @@ fun MiniPlayer(vm: MainViewModel, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BigButton(icon: ImageVector, desc: String, bg: Color, fg: Color, modifier: Modifier, shape: RoundedCornerShape = CircleShape,
-                      iconSize: Dp = 24.dp, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+                      iconSize: Dp = 24.dp, onLong: (() -> Unit)? = null, height: Dp = 58.dp, onClick: () -> Unit) {
     Box(
-        modifier.height(58.dp).clip(shape).background(bg).combinedClickable(onClick = onClick, onLongClick = onLong),
+        modifier.height(height).clip(shape).background(bg).combinedClickable(onClick = onClick, onLongClick = onLong),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, desc, tint = fg, modifier = Modifier.size(iconSize)) }
 }
@@ -144,6 +144,13 @@ fun NowPlayingScreen(vm: MainViewModel) {
     var showLyrics by remember { mutableStateOf(false) }
     var zoomArt by remember { mutableStateOf(false) }
     var repeatMenu by remember { mutableStateOf(false) }
+    // Hold a skip button to choose how far it jumps.
+    val skipSecs = listOf(5, 10, 15, 20, 30, 45, 60, 120, 300)
+    var skipFor by remember { mutableStateOf<Boolean?>(null) }
+    fun askSkip(forward: Boolean) { skipFor = forward }
+    // Short or small screens (e.g. 3-inch devices): tighter spacing and smaller buttons so nothing overlaps.
+    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val compact = screenH < 620
     val bgMode = settings.playerBackground
     val fg = if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.onSurface else pc.onBackground
     val muted = if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.onSurfaceVariant else pc.onBackgroundMuted
@@ -164,9 +171,9 @@ fun NowPlayingScreen(vm: MainViewModel) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = settings.playerBlurDim)))
         }
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 78.dp),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = if (compact) 10.dp else 16.dp, end = if (compact) 10.dp else 16.dp, bottom = if (compact) 60.dp else 78.dp),
     ) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.Rounded.KeyboardArrowDown, "Close", chip, fg) { vm.playerOpen = false }
             Text("$qName · ${s.index + 1}/${s.count}", Modifier.weight(1f).padding(horizontal = 8.dp).clickable { vm.showQueues = true },
                 color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -180,14 +187,15 @@ fun NowPlayingScreen(vm: MainViewModel) {
         if (showLyrics) {
             LyricsPanel(vm, fg, muted, Modifier.weight(1f).fillMaxWidth())
         } else {
-            Spacer(Modifier.weight(0.4f))
-            Artwork(t?.artUri(), shape = artShape, modifier = Modifier.fillMaxWidth().clickable(enabled = t != null) { zoomArt = true })
-            Spacer(Modifier.weight(0.5f))
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = if (compact) 4.dp else 12.dp), contentAlignment = Alignment.Center) {
+                val side = minOf(maxWidth, maxHeight)
+                Artwork(t?.artUri(), size = side, shape = artShape, modifier = Modifier.clickable(enabled = t != null) { zoomArt = true })
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 // Tap the title for its album, the artist for the artist page (Musicolet 5.1)
-                Text(t?.title ?: "Nothing playing", color = fg, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(t?.title ?: "Nothing playing", color = fg, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable(enabled = t != null && t.album.isNotEmpty()) {
                         t?.let { vm.open(Screen.Detail(ListKind.ALBUM, MainViewModel.albumKey(it), it.album)) }
                     })
@@ -200,7 +208,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
                 t?.let { vm.toggleFavourite(listOf(it.key), !fav) }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(if (compact) 2.dp else 8.dp))
         val dur = s.durationMs.coerceAtLeast(1)
         PlayerSeekBar(
             fraction = s.positionMs / dur.toFloat(), wavy = settings.wavySeekBar, playing = s.isPlaying, color = fg,
@@ -215,29 +223,29 @@ fun NowPlayingScreen(vm: MainViewModel) {
             Spacer(Modifier.weight(1f))
             Text(formatTime(s.durationMs), color = muted, style = MaterialTheme.typography.bodySmall)
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigButton(Icons.Rounded.SkipPrevious, "Previous (hold: rewind)", pc.accent, pc.onAccent, Modifier.weight(1f), onLong = { vm.engine.rewind() }) { vm.engine.previous() }
+            BigButton(Icons.Rounded.SkipPrevious, "Previous (hold: rewind)", pc.accent, pc.onAccent, Modifier.weight(1f), onLong = { vm.engine.rewind() }, height = if (compact) 46.dp else 58.dp) { vm.engine.previous() }
             BigButton(if (s.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play/pause", pc.play, pc.onPlay, Modifier.weight(1.3f),
-                RoundedCornerShape(20.dp), 28.dp) { vm.engine.togglePlay() }
-            BigButton(Icons.Rounded.SkipNext, "Next (hold: forward)", pc.accent, pc.onAccent, Modifier.weight(1f), onLong = { vm.engine.forward() }) { vm.engine.next() }
+                RoundedCornerShape(20.dp), 28.dp, height = if (compact) 46.dp else 58.dp) { vm.engine.togglePlay() }
+            BigButton(Icons.Rounded.SkipNext, "Next (hold: forward)", pc.accent, pc.onAccent, Modifier.weight(1f), onLong = { vm.engine.forward() }, height = if (compact) 46.dp else 58.dp) { vm.engine.next() }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
         Row(Modifier.fillMaxWidth().clip(CircleShape).background(chip).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            @Composable fun Seg(icon: ImageVector, desc: String, on: Boolean, click: () -> Unit) {
-                Box(Modifier.weight(1f).height(38.dp).clip(CircleShape).background(if (on) fg.copy(alpha = 0.22f) else Color.Transparent).clickable(onClick = click),
+            @Composable fun Seg(icon: ImageVector, desc: String, on: Boolean, onLong: (() -> Unit)? = null, click: () -> Unit) {
+                Box(Modifier.weight(1f).height(if (compact) 32.dp else 38.dp).clip(CircleShape).background(if (on) fg.copy(alpha = 0.22f) else Color.Transparent).combinedClickable(onClick = click, onLongClick = onLong),
                     contentAlignment = Alignment.Center) { Icon(icon, desc, tint = fg, modifier = Modifier.size(20.dp)) }
             }
-            if (showFfRw) Seg(Icons.Rounded.FastRewind, "Rewind ${settings.seekBackMs / 1000} s", false) { vm.engine.rewind() }
+            if (showFfRw) Seg(Icons.Rounded.FastRewind, "Rewind ${settings.seekBackMs / 1000} s (hold to change)", false, { askSkip(false) }) { vm.engine.rewind() }
             Seg(Icons.Rounded.Shuffle, "Shuffle", s.shuffled) { vm.engine.toggleShuffle() }
             Seg(if (s.repeat == RepeatSetting.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat: ${s.repeat}", s.repeat != RepeatSetting.OFF) {
                 if (settings.repeatUi == app.luma.music.data.ControlsUi.ADVANCED) repeatMenu = true else vm.engine.cycleRepeat()
             }
             Seg(Icons.Rounded.BookmarkBorder, "Bookmarks", false) { vm.bookmarksFor = t }
             Seg(Icons.Rounded.Bedtime, "Sleep timer", s.sleepEndsAt > 0 || s.sleepSongsLeft > 0 || s.stopAfterCurrent) { sleep = true }
-            if (showFfRw) Seg(Icons.Rounded.FastForward, "Forward ${settings.seekForwardMs / 1000} s", false) { vm.engine.forward() }
+            if (showFfRw) Seg(Icons.Rounded.FastForward, "Forward ${settings.seekForwardMs / 1000} s (hold to change)", false, { askSkip(true) }) { vm.engine.forward() }
         }
-        if (settings.nowPlayingVolumeSlider) VolumeRow(fg, muted, chip)
+        if (settings.nowPlayingVolumeSlider && !compact) VolumeRow(fg, muted, chip)
         if (s.sleepEndsAt > 0 || s.sleepSongsLeft > 0 || s.stopAfterCurrent) {
             Text(
                 when {
@@ -248,10 +256,30 @@ fun NowPlayingScreen(vm: MainViewModel) {
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
-        if (!showLyrics) Spacer(Modifier.weight(0.6f))
     }
     }
 
+    skipFor?.let { forward ->
+        val cur = ((if (forward) settings.seekForwardMs else settings.seekBackMs) / 1000).toInt()
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { skipFor = null },
+            title = { Text(if (forward) "Fast-forward jumps" else "Rewind jumps") },
+            text = {
+                LazyColumn {
+                    items(skipSecs) { sec ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            vm.updateSettings { if (forward) it.copy(seekForwardMs = sec * 1000L) else it.copy(seekBackMs = sec * 1000L) }
+                            skipFor = null
+                        }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(sec == cur, null)
+                            Text(if (sec % 60 == 0) "${sec / 60} min" else "$sec s", Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton({ skipFor = null }) { Text("Close") } },
+        )
+    }
     if (repeatMenu) ActionSheet("Repeat", qName, t?.artUri(), listOf(
         MenuAction((if (s.repeat == RepeatSetting.QUEUE) "✓ " else "") + "Repeat queue", Icons.Rounded.Repeat) { vm.engine.setRepeat(RepeatSetting.QUEUE) },
         MenuAction((if (s.repeat == RepeatSetting.ONE) "✓ " else "") + "Repeat this song", Icons.Rounded.RepeatOne) { vm.engine.setRepeat(RepeatSetting.ONE) },
@@ -266,13 +294,13 @@ fun NowPlayingScreen(vm: MainViewModel) {
         },
         MenuAction("Stop A-B repeat", Icons.Rounded.Close) { vm.engine.clearAbRepeat() },
     )) { repeatMenu = false }
-    if (menu && t != null) ActionSheet(t.title, t.artist, t.artUri(), songActions(vm, listOf(t), fav, context, { pick = true }, listOf(
+    if (menu && t != null) ActionSheet(t.title, t.artist, t.artUri(), songActions(vm, listOf(t), fav, context, { pick = true }, extra = listOf(
         MenuAction("Playback speed and pitch", Icons.Rounded.Speed) { speed = true },
-        MenuAction(if (s.stopAfterCurrent) "Don't stop after this song" else "Stop after this song", Icons.Rounded.StopCircle) { vm.engine.setStopAfterCurrent(!s.stopAfterCurrent) },
+        MenuAction((if (vm.engine.skipSilenceForCurrent()) "✓ " else "") + "Skip silence in this audio file only", Icons.Rounded.Speed) { vm.engine.toggleSkipSilenceForCurrent() },
         MenuAction("Equaliser", Icons.Rounded.Equalizer) { vm.playerOpen = false; vm.open(Screen.Equalizer) },
         MenuAction("Save queue as playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) { vm.queueToPlaylist(qName) },
         MenuAction("Share Now Playing picture", Icons.Rounded.Share) { shareNowPlaying(context, t) },
-    ))) { menu = false }
+    ), nowPlaying = true)) { menu = false }
     if (pick && t != null) PlaylistPicker(vm, listOf(t)) { pick = false }
     if (sleep) SleepDialog(vm, settings.sleepLastMinutes) { sleep = false }
     if (speed) SpeedDialog(vm, s.speed, s.pitch) { speed = false }

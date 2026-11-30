@@ -85,10 +85,9 @@ fun TrackList(
     val selecting = vm.selection.isNotEmpty()
     // Quick search inside this list (Musicolet 5.2)
     var query by remember { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
     val shown = remember(rows, query) {
         val q = query.trim().lowercase()
-        if (q.isEmpty()) rows else rows.filter { r -> listOf(r.track.title, r.track.artist, r.track.album).any { it.lowercase().contains(q) } }
+        if (q.isEmpty()) rows else rows.filter { r -> matchesQuery(q, r.track.title, r.track.artist, r.track.album, r.track.albumArtist, r.track.path.substringAfterLast('/')) }
     }
     val tracks = remember(shown) { shown.map { it.track } }
     val state = rememberLazyListState()
@@ -98,21 +97,9 @@ fun TrackList(
 
     Box(modifier) {
         LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = ListBottomPadding) {
+            if (rows.isNotEmpty()) item(key = "quicksearch") { ListSearch(query, { query = it }, "Search ${rows.size} songs") }
             header()
-            if (rows.size >= 15) item(key = "quicksearch") {
-                if (searching) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    singleLine = true, shape = CircleShape, placeholder = { Text("Search in this list") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    trailingIcon = { IconButton({ query = ""; searching = false }) { Icon(Icons.Rounded.Close, "Close search") } })
-                else Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
-                    Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { searching = true }
-                        .padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Search, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Search ${rows.size} songs", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            if (shown.isEmpty() && query.isNotBlank()) item { Text("Nothing matches \"$query\"", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (shown.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
             itemsIndexed(shown, key = { i, r -> r.track.key + "#" + i }) { i, r ->
                 val sel = r.track.key in vm.selection
                 TrackRowItem(

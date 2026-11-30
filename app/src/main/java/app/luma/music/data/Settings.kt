@@ -92,6 +92,13 @@ data class AppSettings(
     val seekBackMs: Long = 10_000,
     val pauseOnNoisy: Boolean = true,
     val resumeOnHeadsetConnect: Boolean = false,
+    /** Resume after a device connects: only if it was our own pause-on-disconnect that stopped the music. */
+    val resumeOnlyIfPausedByDisconnect: Boolean = true,
+    val resumeOnBluetoothConnect: Boolean = false,
+    /** Wired headphones, 3.5 mm aux and USB audio. */
+    val resumeOnAuxConnect: Boolean = false,
+    /** Songs that skip silence even when the global switch is off ("this audio file only"). */
+    val skipSilenceFiles: Set<String> = emptySet(),
     val handleAudioFocus: Boolean = true,
     val playOnLaunch: Boolean = false,
     val stopOnTaskRemoved: Boolean = false,
@@ -110,13 +117,24 @@ data class AppSettings(
     val notifFavouriteButton: Boolean = true,
     val notifSeekButtons: Boolean = false,
     val shareArtworkWithSystem: Boolean = true,
+    /** 0 match system, 1 album art colour, 2 light, 3 dark. Android 12+ may ignore this for its own media style. */
+    val notifBackground: Int = 0,
+    val notifCloseButton: Boolean = false,
+    /** Button slots: 0 none, 1 favourite, 2 rewind, 3 fast-forward, 4 loop (cycles repeat-all / repeat-one / shuffle), 5 next, 6 shuffle, 7 repeat. */
+    val notifSlot1: Int = 1,
+    val notifSlot2: Int = 0,
+    val notifSlot3: Int = 0,
     // Navigation (Musicolet 4.0.2)
     val backReturnsToPreviousTab: Boolean = true,
     val confirmExit: Boolean = false,
+    /** Library tab bar: true = icons (default), false = words (the selected tab also shows its name). */
+    /** Show Shir Player's own lock screen over the keyguard when the screen turns off during playback. */
+    val shirLockScreen: Boolean = false,
+    val tabsAsIcons: Boolean = true,
     /** Next/Previous behave like fast-forward/rewind (Musicolet 6.14): useful for headphones and car controls. */
     val nextPrevMode: NextPrevMode = NextPrevMode.SKIP,
     /** Extra ⏪/⏩ buttons in the player (Musicolet 6.9). */
-    val ffRwButtons: FfRwButtons = FfRwButtons.LONG_AUDIO_ONLY,
+    val ffRwButtons: FfRwButtons = FfRwButtons.ALWAYS,
     val longAudioMinutes: Int = 20,
     val repeatUi: ControlsUi = ControlsUi.SIMPLE,
     val speedUi: ControlsUi = ControlsUi.SIMPLE,

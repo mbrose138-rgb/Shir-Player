@@ -180,7 +180,7 @@ class PlaybackEngine(
         settings = s
         if (old.handleAudioFocus != s.handleAudioFocus) player.setAudioAttributes(musicAttrs(), s.handleAudioFocus)
         player.setHandleAudioBecomingNoisy(s.pauseOnNoisy)
-        player.skipSilenceEnabled = s.skipSilence
+        refreshSkipSilence()
         player.repeatMode = when (s.repeat) {
             RepeatSetting.OFF -> Player.REPEAT_MODE_OFF
             RepeatSetting.QUEUE -> Player.REPEAT_MODE_ALL
@@ -710,8 +710,28 @@ class PlaybackEngine(
         persistQueue()
     }
 
+    /** True when the last pause was the automatic one caused by a headset or Bluetooth device disconnecting. */
+    @Volatile private var pausedByDisconnect = false
+
+    /** Skip silence is on if the global switch is on, or this song is in the "this audio file only" list. */
+    private fun refreshSkipSilence() {
+        val key = player.currentMediaItem?.mediaId
+        player.skipSilenceEnabled = settings.skipSilence || (key != null && key in settings.skipSilenceFiles)
+    }
+
+    fun toggleSkipSilenceForCurrent() {
+        val key = player.currentMediaItem?.mediaId ?: return
+        scope.launch { settingsRepo.update { it.copy(skipSilenceFiles = if (key in it.skipSilenceFiles) it.skipSilenceFiles - key else it.skipSilenceFiles + key) } }
+    }
+
+    fun skipSilenceForCurrent(): Boolean = player.currentMediaItem?.mediaId?.let { it in settings.skipSilenceFiles } == true
+
     private val listener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            pausedByDisconnect = !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+        }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            refreshSkipSilence()
             val natural = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
             val prevKey = session?.trackKey
             if (natural && prevKey != null && prevKey == stopAfterKey) { player.pause(); stopAfterKey = null }
@@ -791,7 +811,12 @@ class PlaybackEngine(
             restore()
         }
         eq.attach(player.audioSessionId) { settings.eqPerDevice }
-        eq.onHeadsetConnected = { if (settings.resumeOnHeadsetConnect && player.mediaItemCount > 0) player.play() }
+        eq.onHeadsetConnected = { bt, wired ->
+            val wanted = (bt && settings.resumeOnBluetoothConnect) || (wired && (settings.resumeOnAuxConnect || settings.resumeOnHeadsetConnect))
+            val allowed = !settings.resumeOnlyIfPausedByDisconnect || pausedByDisconnect
+            if (wanted && allowed && player.mediaItemCount > 0 && !player.isPlaying) player.play()
+            pausedByDisconnect = false
+        }
         context.contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI, true, volumeObserver)
     }
 

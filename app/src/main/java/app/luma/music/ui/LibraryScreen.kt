@@ -23,6 +23,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
@@ -71,6 +78,12 @@ import app.luma.music.data.SongSort
 import app.luma.music.data.db.TrackRow
 import app.luma.music.playback.artUri
 
+fun tabIcon(p: String): ImageVector = when (p) {
+    "Songs" -> Icons.Rounded.MusicNote; "Albums" -> Icons.Rounded.Album; "Artists" -> Icons.Rounded.Mic
+    "Album artists" -> Icons.Rounded.Groups; "Genres" -> Icons.Rounded.Category; "Folders" -> Icons.Rounded.Folder
+    else -> Icons.AutoMirrored.Rounded.QueueMusic
+}
+
 val LIBRARY_PAGES = listOf("Songs", "Albums", "Artists", "Album artists", "Genres", "Folders", "Playlists")
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -87,30 +100,29 @@ fun LibraryScreen(vm: MainViewModel) {
     LaunchedEffect(vm.libraryPage) { if (vm.libraryPage in pages.indices && pager.currentPage != vm.libraryPage) pager.animateScrollToPage(vm.libraryPage) }
     LaunchedEffect(pager.currentPage) {
         if (vm.libraryPage != pager.currentPage) { vm.libraryPage = pager.currentPage; vm.selection.clear() }
-        chipRow.animateScrollToItem((pager.currentPage - 1).coerceAtLeast(0))
+        chipRow.animateScrollToItem((pager.currentPage + 2 - 1).coerceAtLeast(0))
     }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         if (vm.selection.isNotEmpty() && pages.getOrNull(pager.currentPage) == "Songs") SelectionBar(vm, rows)
-        else Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Library", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-            CircleIconButton(Icons.Rounded.Search, "Search") { vm.open(Screen.Search) }
-            Spacer(Modifier.size(6.dp))
-            CircleIconButton(Icons.Rounded.Refresh, "Rescan") { vm.rescan() }
-            Spacer(Modifier.size(6.dp))
-            CircleIconButton(Icons.Rounded.Settings, "Settings") { vm.open(Screen.Settings) }
-        }
         if (vm.scanning) PixelProgressBar(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-        LazyRow(state = chipRow, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyRow(Modifier.padding(top = 10.dp), state = chipRow, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            item(key = "search") { CircleIconButton(Icons.Rounded.Search, "Search") { vm.open(Screen.Search) } }
+            item(key = "settings") { CircleIconButton(Icons.Rounded.Settings, "Settings") { vm.open(Screen.Settings) } }
             itemsIndexed(pages) { i, p ->
                 FilterChip(
                     selected = pager.currentPage == i, onClick = { vm.libraryPage = i },
-                    label = { Text(p) }, shape = CircleShape,
+                    label = { if (!settings.tabsAsIcons || pager.currentPage == i) Text(p) },
+                    leadingIcon = if (settings.tabsAsIcons) ({ Icon(tabIcon(p), p, Modifier.size(18.dp)) }) else null,
+                    shape = CircleShape,
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cs.primary, selectedLabelColor = cs.onPrimary),
                     border = null,
                 )
             }
         }
-        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 0, key = { pages[it] }) { i ->
+        androidx.compose.foundation.pager.HorizontalPager(pager,
+            Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 8.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(cs.surfaceContainerLow), beyondViewportPageCount = 0, key = { pages[it] }) { i ->
             val page = pages[i]
             if (rows.isEmpty() && page != "Playlists") { EmptyLibrary(vm); return@HorizontalPager }
             when (page) {
@@ -216,12 +228,16 @@ private fun AlbumsPage(vm: MainViewModel, rows: List<TrackRow>) {
     val albums = remember(rows, settings.albumSort, settings.albumSortReverse, settings.groupAlbumsByAlbumArtist) {
         sortAlbums(albumsOf(rows), settings.albumSort, settings.albumSortReverse)
     }
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = remember(albums, query) { albums.filter { matchesQuery(query, it.name, it.artist, it.trackArtist) } }
     Column {
+        ListSearch(query, { query = it }, "Search ${albums.size} albums")
         SortHeader("${albums.size} albums", AlbumSort.entries, settings.albumSort, settings.albumSortReverse, { it.label() },
             { o, r -> vm.updateSettings { it.copy(albumSort = o, albumSortReverse = r) } }) {
             ViewToggle(settings.albumsAsGrid) { g -> vm.updateSettings { it.copy(albumsAsGrid = g) } }
         }
-        AlbumCollection(vm, albums, settings.albumsAsGrid, Modifier.fillMaxSize())
+        if (shown.isEmpty() && query.isNotBlank()) NoMatches(query)
+        AlbumCollection(vm, shown, settings.albumsAsGrid, Modifier.fillMaxSize())
     }
 }
 
@@ -287,7 +303,11 @@ private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
         sortArtists(artistsOf(rows), settings.artistSort, settings.artistSortReverse)
     }
     val open = { a: ArtistInfo -> vm.open(Screen.Detail(ListKind.ARTIST, a.name, a.name.ifEmpty { "Unknown artist" })) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val all = artists
+    val artistsShown = remember(all, query) { all.filter { matchesQuery(query, it.name) } }
     Column {
+        ListSearch(query, { query = it }, "Search ${all.size} artists")
         SortHeader("${artists.size} artists", ArtistSort.entries, settings.artistSort, settings.artistSortReverse, { it.label() },
             { o, r -> vm.updateSettings { it.copy(artistSort = o, artistSortReverse = r) } }) {
             ViewToggle(settings.artistsAsGrid) { g -> vm.updateSettings { it.copy(artistsAsGrid = g) } }
@@ -296,7 +316,7 @@ private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
             GridCells.Adaptive(minSize = 108.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 144.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(artists, key = { it.name }) { a ->
+            items(artistsShown, key = { it.name }) { a ->
                 Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { open(a) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     InitialsAvatar(a.name.ifEmpty { "?" }, size = null)
                     Text(a.name.ifEmpty { "Unknown artist" }, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -304,7 +324,8 @@ private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
                 }
             }
         } else LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
-            items(artists, key = { it.name }) { a ->
+            if (artistsShown.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
+            items(artistsShown, key = { it.name }) { a ->
                 Row(Modifier.fillMaxWidth().clickable { open(a) }.padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     InitialsAvatar(a.name.ifEmpty { "?" })
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -333,10 +354,14 @@ private fun GroupPage(vm: MainViewModel, rows: List<TrackRow>, kind: ListKind, n
         }
         if (st.genreSortReverse) sorted.reversed() else sorted
     }
+    var query by rememberSaveable(noun) { mutableStateOf("") }
+    val shownGroups = remember(groups, query) { groups.filter { matchesQuery(query, it.first) } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+        item { ListSearch(query, { query = it }, "Search ${groups.size} $noun") }
         item { SortHeader("${groups.size} $noun", GroupSort.entries, st.genreSort, st.genreSortReverse, { it.label() },
             { o, r -> vm.updateSettings { it.copy(genreSort = o, genreSortReverse = r) } }) }
-        items(groups, key = { it.first }) { (name, l, _) ->
+        if (shownGroups.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
+        items(shownGroups, key = { it.first }) { (name, l, _) ->
             Row(Modifier.fillMaxWidth().clickable { vm.open(Screen.Detail(kind, name, name.ifEmpty { "Unknown" })) }
                 .padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (kind == ListKind.ALBUM_ARTIST) InitialsAvatar(name.ifEmpty { "?" }, size = 46.dp) else Artwork(l.first().track.artUri(), size = 46.dp)
@@ -361,8 +386,10 @@ private fun FoldersPage(vm: MainViewModel, rows: List<TrackRow>) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val folders = remember(rows) { rows.map { it.track.folder }.distinct() }
     if (!settings.foldersAsTree) {
+        var query by rememberSaveable { mutableStateOf("") }
         val counts = remember(rows) { rows.groupingBy { it.track.folder }.eachCount() }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+            item { ListSearch(query, { query = it }, "Search ${folders.size} folders") }
             item {
                 SortHeader("${folders.size} folders", GroupSort.entries, settings.folderSort, settings.folderSortReverse, { it.label() },
                     { o, r -> vm.updateSettings { it.copy(folderSort = o, folderSortReverse = r) } }) {
@@ -375,6 +402,8 @@ private fun FoldersPage(vm: MainViewModel, rows: List<TrackRow>) {
                 GroupSort.SONGS -> folders.sortedByDescending { counts[it] ?: 0 }
                 GroupSort.PLAYS -> folders.sortedByDescending { plays[it] ?: 0 }
             }.let { if (settings.folderSortReverse) it.reversed() else it }
+                .filter { matchesQuery(query, it.substringAfterLast('/'), it) }
+            if (ordered.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
             items(ordered) { f ->
                 FolderRow(f.substringAfterLast('/'), "${counts[f]} songs · ${f.substringBeforeLast('/')}") {
                     vm.open(Screen.Detail(ListKind.FOLDER, f, f.substringAfterLast('/')))
@@ -425,6 +454,7 @@ private fun PlaylistsPage(vm: MainViewModel) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val counts by vm.playlistCounts.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     val auto = listOf(
         Triple(ListKind.FAVOURITES, "Favourites", Icons.Rounded.Favorite),
         Triple(ListKind.MOST_PLAYED, "Most played", Icons.AutoMirrored.Rounded.TrendingUp),
@@ -432,11 +462,15 @@ private fun PlaylistsPage(vm: MainViewModel) {
         Triple(ListKind.RECENTLY_ADDED, "Recently added", Icons.Rounded.NewReleases),
         Triple(ListKind.NEVER_PLAYED, "Never played", Icons.Rounded.VisibilityOff),
     )
+    val autoShown = auto.filter { matchesQuery(query, it.second) }
+    val listsShown = playlists.filter { matchesQuery(query, it.name) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
-        item { SectionLabel("Automatic") }
-        items(auto) { (k, name, icon) -> FolderRow(name, "Updates by itself", icon) { vm.open(Screen.Detail(k, "", name)) } }
+        item { ListSearch(query, { query = it }, "Search playlists") }
+        if (autoShown.isEmpty() && listsShown.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
+        if (autoShown.isNotEmpty()) item { SectionLabel("Automatic") }
+        items(autoShown) { (k, name, icon) -> FolderRow(name, "Updates by itself", icon) { vm.open(Screen.Detail(k, "", name)) } }
         item { SectionLabel("Your playlists") { TextButton({ creating = true }) { Icon(Icons.Rounded.Add, null); Text("New") } } }
-        items(playlists, key = { it.id }) { p ->
+        items(listsShown, key = { it.id }) { p ->
             FolderRow(p.name, "${counts[p.id] ?: 0} songs", Icons.AutoMirrored.Rounded.PlaylistPlay) {
                 vm.open(Screen.Detail(ListKind.PLAYLIST, p.id.toString(), p.name))
             }

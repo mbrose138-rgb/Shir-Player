@@ -1,6 +1,12 @@
 package app.luma.music.playback
 
+import android.app.Notification
 import android.app.PendingIntent
+import androidx.core.graphics.drawable.toBitmap
+import androidx.palette.graphics.Palette
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaNotification
+import app.luma.music.data.RepeatSetting
 import android.content.Intent
 import android.os.Bundle
 import androidx.annotation.OptIn
@@ -36,6 +42,11 @@ import kotlinx.coroutines.launch
 private const val CMD_FAV = "shir.FAVOURITE"
 private const val CMD_RW = "shir.REWIND"
 private const val CMD_FF = "shir.FORWARD"
+private const val CMD_LOOP = "shir.LOOP"
+private const val CMD_NEXT = "shir.NEXT"
+private const val CMD_SHUFFLE = "shir.SHUFFLE"
+private const val CMD_REPEAT = "shir.REPEAT"
+private const val ACTION_CLOSE = "app.luma.music.CLOSE"
 
 /**
  * Foreground media service: notification (with favourite / rewind / forward buttons), lock screen,
@@ -55,26 +66,93 @@ class PlaybackService : MediaLibraryService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         session = MediaLibrarySession.Builder(this, engine.player, LibraryCallback(engine)).setSessionActivity(open).build()
-        // Keep the notification buttons in step with favourite state and settings
+        setMediaNotificationProvider(StyledProvider())
+        androidx.core.content.ContextCompat.registerReceiver(this, object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context, intent: Intent) {
+                if (c.engine.currentSettings().shirLockScreen && c.engine.state.value.isPlaying) {
+                    runCatching { startActivity(Intent(this@PlaybackService, app.luma.music.LockScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            }
+        }, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Keep the notification buttons in step with favourite state, shuffle/repeat and settings
         scope.launch {
             val favKey = engine.state.map { it.track?.key }.distinctUntilChanged()
-            combine(favKey, c.db.stats().observeFavourites(), c.settings.flow) { key, favs, s ->
-                Triple(key != null && favs.any { it.key == key }, s.notifFavouriteButton, s.notifSeekButtons)
-            }.distinctUntilChanged().collect { (isFav, showFav, showSeek) -> updateButtons(isFav, showFav, showSeek) }
+            combine(favKey, c.db.stats().observeFavourites(), c.settings.flow, engine.state.map { it.shuffled }.distinctUntilChanged()) { key, favs, s, shuf ->
+                ButtonState(key != null && favs.any { it.key == key }, listOf(s.notifSlot1, s.notifSlot2, s.notifSlot3), s.repeat, shuf)
+            }.distinctUntilChanged().collect { updateButtons(it) }
         }
     }
 
-    private fun updateButtons(isFav: Boolean, showFav: Boolean, showSeek: Boolean) {
-        val list = buildList {
-            if (showSeek) add(CommandButton.Builder(CommandButton.ICON_REWIND).setDisplayName("Rewind")
-                .setSessionCommand(SessionCommand(CMD_RW, Bundle.EMPTY)).build())
-            if (showSeek) add(CommandButton.Builder(CommandButton.ICON_FAST_FORWARD).setDisplayName("Fast-forward")
-                .setSessionCommand(SessionCommand(CMD_FF, Bundle.EMPTY)).build())
-            if (showFav) add(CommandButton.Builder(if (isFav) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
-                .setDisplayName(if (isFav) "Remove from favourites" else "Add to favourites")
-                .setSessionCommand(SessionCommand(CMD_FAV, Bundle.EMPTY)).build())
+    private data class ButtonState(val isFav: Boolean, val slots: List<Int>, val repeat: RepeatSetting, val shuffled: Boolean)
+
+    private fun cmd(id: String) = SessionCommand(id, Bundle.EMPTY)
+
+    private fun updateButtons(st: ButtonState) {
+        val list = st.slots.distinct().mapNotNull { slot ->
+            when (slot) {
+                1 -> CommandButton.Builder(if (st.isFav) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+                    .setDisplayName(if (st.isFav) "Remove from favourites" else "Add to favourites").setSessionCommand(cmd(CMD_FAV)).build()
+                2 -> CommandButton.Builder(CommandButton.ICON_REWIND).setDisplayName("Rewind").setSessionCommand(cmd(CMD_RW)).build()
+                3 -> CommandButton.Builder(CommandButton.ICON_FAST_FORWARD).setDisplayName("Fast-forward").setSessionCommand(cmd(CMD_FF)).build()
+                4 -> {
+                    val icon = when { st.shuffled -> CommandButton.ICON_SHUFFLE_ON; st.repeat == RepeatSetting.ONE -> CommandButton.ICON_REPEAT_ONE
+                        st.repeat == RepeatSetting.QUEUE -> CommandButton.ICON_REPEAT_ALL; else -> CommandButton.ICON_REPEAT_OFF }
+                    CommandButton.Builder(icon).setDisplayName("Loop mode").setSessionCommand(cmd(CMD_LOOP)).build()
+                }
+                5 -> CommandButton.Builder(CommandButton.ICON_NEXT).setDisplayName("Next").setSessionCommand(cmd(CMD_NEXT)).build()
+                6 -> CommandButton.Builder(if (st.shuffled) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
+                    .setDisplayName("Shuffle").setSessionCommand(cmd(CMD_SHUFFLE)).build()
+                7 -> CommandButton.Builder(when (st.repeat) { RepeatSetting.ONE -> CommandButton.ICON_REPEAT_ONE; RepeatSetting.QUEUE -> CommandButton.ICON_REPEAT_ALL; else -> CommandButton.ICON_REPEAT_OFF })
+                    .setDisplayName("Repeat").setSessionCommand(cmd(CMD_REPEAT)).build()
+                else -> null
+            }
         }
         session?.setMediaButtonPreferences(list)
+    }
+
+    /** Loop button: repeat all, then repeat one, then shuffle, then back to repeat all. */
+    private fun cycleLoop(engine: PlaybackEngine) {
+        val rep = engine.currentSettings().repeat
+        val shuf = engine.state.value.shuffled
+        when {
+            shuf -> { engine.toggleShuffle(); engine.setRepeat(RepeatSetting.QUEUE) }
+            rep == RepeatSetting.QUEUE -> engine.setRepeat(RepeatSetting.ONE)
+            rep == RepeatSetting.ONE -> { engine.setRepeat(RepeatSetting.OFF); engine.toggleShuffle() }
+            else -> engine.setRepeat(RepeatSetting.QUEUE)
+        }
+    }
+
+    /** Re-colours the standard Media3 notification (background option) and adds the optional close button. */
+    private inner class StyledProvider : MediaNotification.Provider {
+        private val base = DefaultMediaNotificationProvider(this@PlaybackService)
+        override fun createNotification(mediaSession: MediaSession, mediaButtonPreferences: ImmutableList<CommandButton>,
+                                        actionFactory: MediaNotification.ActionFactory, onNotificationChangedCallback: MediaNotification.Provider.Callback): MediaNotification {
+            val n = base.createNotification(mediaSession, mediaButtonPreferences, actionFactory, onNotificationChangedCallback)
+            val s = c.engine.currentSettings()
+            if (s.notifBackground == 0 && !s.notifCloseButton) return n
+            val b = Notification.Builder.recoverBuilder(this@PlaybackService, n.notification)
+            when (s.notifBackground) {
+                1 -> n.notification.getLargeIcon()?.loadDrawable(this@PlaybackService)?.let { d ->
+                    val bmp = d.toBitmap(96, 96)
+                    val col = Palette.from(bmp).generate().getDarkMutedColor(Palette.from(bmp).generate().getDominantColor(0xFF303030.toInt()))
+                    b.setColor(col).setColorized(true)
+                }
+                2 -> b.setColor(0xFFF2F2F2.toInt()).setColorized(true)
+                3 -> b.setColor(0xFF121212.toInt()).setColorized(true)
+            }
+            if (s.notifCloseButton) {
+                val pi = PendingIntent.getService(this@PlaybackService, 77, Intent(this@PlaybackService, PlaybackService::class.java).setAction(ACTION_CLOSE),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                b.addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this@PlaybackService, android.R.drawable.ic_menu_close_clear_cancel), "Close", pi).build())
+            }
+            return MediaNotification(n.notificationId, b.build())
+        }
+        override fun handleCustomCommand(session: MediaSession, action: String, extras: Bundle): Boolean = base.handleCustomCommand(session, action, extras)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_CLOSE) { c.engine.saveProgressNow(); c.engine.pause(); stopSelf(); return START_NOT_STICKY }
+        return super.onStartCommand(intent, flags, startId)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -103,7 +181,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             val r = super.onConnect(session, controller)
             val cmds = r.availableSessionCommands.buildUpon()
-                .add(SessionCommand(CMD_FAV, Bundle.EMPTY)).add(SessionCommand(CMD_RW, Bundle.EMPTY)).add(SessionCommand(CMD_FF, Bundle.EMPTY)).build()
+                .add(cmd(CMD_FAV)).add(cmd(CMD_RW)).add(cmd(CMD_FF)).add(cmd(CMD_LOOP)).add(cmd(CMD_NEXT)).add(cmd(CMD_SHUFFLE)).add(cmd(CMD_REPEAT)).build()
             return MediaSession.ConnectionResult.accept(cmds, r.availablePlayerCommands)
         }
 
@@ -111,6 +189,10 @@ class PlaybackService : MediaLibraryService() {
             when (customCommand.customAction) {
                 CMD_RW -> engine.rewind()
                 CMD_FF -> engine.forward()
+                CMD_LOOP -> cycleLoop(engine)
+                CMD_NEXT -> engine.next()
+                CMD_SHUFFLE -> engine.toggleShuffle()
+                CMD_REPEAT -> engine.cycleRepeat()
                 CMD_FAV -> engine.state.value.track?.key?.let { key ->
                     scope.launch {
                         val fav = c.db.stats().get(key)?.favourite == true

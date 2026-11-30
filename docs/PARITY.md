@@ -64,7 +64,7 @@ Sources:
 | feature list | Lock screen with queue and lyrics | Standard Media3 lock-screen controls only |
 | feature list | Full-screen album-art zoom + save to gallery | **Not built** |
 | feature list | Share a Now Playing screenshot | **Not built** |
-| feature list | Quick search box at the bottom of every list | Global search and settings search are built. Per-list search box not built |
+| feature list | Quick search box on every list | Built, placed at the top (as requested): songs, albums, artists, genres/composers, folders, playlists, and every album/artist/playlist/folder page |
 | feature list | Android Auto | **Not built** (needs a MediaLibraryService browse tree) |
 | feature list | Help/FAQ in app | Help and info page |
 
@@ -132,6 +132,14 @@ Partial: "Previous week/month/year" uses this app's own history, so imported Mus
 
 Added after 0.3.0: share a Now Playing picture (player menu); full-screen artwork zoom (pinch, pan, double-tap reset) with save to Pictures/Shir Player — tap the artwork on the player.
 
+Settings are sorted into pages: General, Interface, Playback, Audio, Song library and tags, Queues, Resume and play count, Headset/Bluetooth, Notification and widgets, Backup and restore, Advanced (maintenance and anything unplaced). Names follow Musicolet's where its photos were readable.
+
 Not built: audio cutter, translations, Musicolet's own lock screen, tab bar on top, Folder.jpg artwork, Chromecast / Screencast, reverb.
 
 Unverified until a device build: everything above has been written but never compiled or run.
+
+## Batch: headset, notification, small screens
+- Headset page: pause on disconnect, resume on Bluetooth/aux connect, resume only if paused by the disconnection.
+- Per-file skip silence, m4b scanning, hold-to-change skip length, compact layout for small screens (< 620 dp tall).
+- Notification: three configurable button slots (favourite, rewind, forward, loop, next, shuffle, repeat), background (system / album art / light / dark), close button.
+- Pixel Player default palette (navy) and a contrast guard on every theme.

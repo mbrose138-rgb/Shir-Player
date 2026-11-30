@@ -167,15 +167,10 @@ fun QueuesView(vm: MainViewModel) {
         val t = r?.track
         if (t == null) { songMenu = null; return@let }
         ActionSheet(t.title, t.artist, t.artUri(), listOf(
-            MenuAction("Play next", Icons.Rounded.VerticalAlignTop) { vm.engine.moveInQueue(i, if (i < s.index) s.index else s.index + 1) },
             MenuAction("Move up", Icons.Rounded.ArrowUpward) { vm.engine.moveInQueue(i, i - 1) },
             MenuAction("Move down", Icons.Rounded.ArrowDownward) { vm.engine.moveInQueue(i, i + 1) },
             MenuAction("Remove from queue", Icons.Rounded.RemoveCircleOutline) { vm.engine.removeFromQueue(i) },
-            MenuAction(if (vm.engine.stopAfterKey == t.key || (i == s.index && s.stopAfterCurrent)) "Don't stop after this song" else "Stop after this song", Icons.Rounded.StopCircle) {
-                if (vm.engine.stopAfterKey == t.key) vm.engine.setStopAfterSong(null)
-                else if (i == s.index) vm.engine.setStopAfterCurrent(!s.stopAfterCurrent) else vm.engine.setStopAfterSong(t.key)
-            },
-        ) + songActions(vm, listOf(t), r.favourite == true, context, { pick = listOf(t) }).drop(2)) { songMenu = null }
+        ) + songActions(vm, listOf(t), r.favourite == true, context, { pick = listOf(t) }, nowPlaying = true).drop(1)) { songMenu = null }
     }
     pick?.let { l -> PlaylistPicker(vm, l) { pick = null } }
 }

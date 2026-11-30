@@ -36,7 +36,8 @@ import coil.request.ImageRequest
 private data class Pal(val bg: Long, val fg: Long, val mut: Long, val sv: Long, val sc: Long, val pr: Long, val onPr: Long, val pc: Long, val onPc: Long)
 
 private val PALETTES = mapOf(
-    ColorTheme.PIXEL to Pal(0xFF111318, 0xFFE2E2E9, 0xFFC4C6D0, 0xFF22252C, 0xFF1A1C22, 0xFFAFC6FF, 0xFF102F60, 0xFF2D4678, 0xFFD8E2FF),
+    // Pixel Player look: deep navy page, near-black cards, pale-blue accents
+    ColorTheme.PIXEL to Pal(0xFF06284D, 0xFFDDE7F8, 0xFFB5C5E2, 0xFF1C2A42, 0xFF101621, 0xFFA9C7FF, 0xFF062E6F, 0xFF2D4678, 0xFFD8E2FF),
     ColorTheme.SAND to Pal(0xFF16130C, 0xFFEDE6D6, 0xFFA89F8A, 0xFF2B261B, 0xFF231F16, 0xFFE7D27A, 0xFF3A3000, 0xFF4C4300, 0xFFF1DF86),
     ColorTheme.ROSE to Pal(0xFF1A1015, 0xFFF3E3EA, 0xFFB39AA6, 0xFF33212A, 0xFF26181F, 0xFFF4A3C4, 0xFF4A1029, 0xFF6B2C49, 0xFFFFD8E8),
     ColorTheme.OCEAN to Pal(0xFF0F131B, 0xFFE2E6F2, 0xFF9AA3B8, 0xFF232A38, 0xFF1A202B, 0xFFAEC6FF, 0xFF0B2A63, 0xFF2B3F6A, 0xFFD9E3FF),
@@ -127,7 +128,7 @@ fun LumaTheme(mode: ThemeMode, color: ColorTheme = ColorTheme.PIXEL, content: @C
             if (dark) darkScheme(p, black) else lightScheme(p)
         }
     }
-    MaterialTheme(colorScheme = scheme, typography = Type, shapes = LumaShapes, content = content)
+    MaterialTheme(colorScheme = scheme.readable(), typography = Type, shapes = LumaShapes, content = content)
 }
 
 /** Main wallpaper colour: WallpaperColors on 8.1+, otherwise the wallpaper image itself. */
@@ -214,3 +215,18 @@ private fun nightByClock(): Boolean {
     androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); night = now() } }
     return night
 }
+
+
+/** Contrast guard: any text/icon colour that would be hard to read on its background is pushed to black or white. */
+private fun Color.on(bg: Color, min: Double = 4.5): Color =
+    if (ColorUtils.calculateContrast(toArgb(), bg.toArgb()) >= min) this
+    else if (ColorUtils.calculateContrast(Color.White.toArgb(), bg.toArgb()) >= ColorUtils.calculateContrast(Color.Black.toArgb(), bg.toArgb())) Color.White else Color.Black
+
+private fun ColorScheme.readable(): ColorScheme = copy(
+    onPrimary = onPrimary.on(primary), onSecondary = onSecondary.on(secondary), onTertiary = onTertiary.on(tertiary),
+    onPrimaryContainer = onPrimaryContainer.on(primaryContainer), onSecondaryContainer = onSecondaryContainer.on(secondaryContainer),
+    onTertiaryContainer = onTertiaryContainer.on(tertiaryContainer),
+    onBackground = onBackground.on(background), onSurface = onSurface.on(surface),
+    onSurfaceVariant = onSurfaceVariant.on(surfaceVariant, 4.5), onError = onError.on(error),
+    primary = primary.on(background, 3.0),
+)

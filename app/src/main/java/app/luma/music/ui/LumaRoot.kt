@@ -57,8 +57,39 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.togetherWith
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.luma.music.data.db.TrackEntity
+
+private data class RootDest(val depth: Int, val top: Screen?, val tab: Tab?)
+
+/** Everything slides: pages push in from the right and pop back out; the player slides up from the bottom and down again; tabs slide sideways. */
+private fun rootTransition(from: RootDest, to: RootDest): androidx.compose.animation.ContentTransform {
+    val ms = 320
+    val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(ms, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+    val fade = androidx.compose.animation.core.tween<Float>(ms)
+    fun h(i: (Int) -> Int) = androidx.compose.animation.slideInHorizontally(spec, i)
+    fun ho(i: (Int) -> Int) = androidx.compose.animation.slideOutHorizontally(spec, i)
+    return when {
+        to.depth > from.depth -> (h { it } + androidx.compose.animation.fadeIn(fade)) togetherWith (ho { -it / 4 } + androidx.compose.animation.fadeOut(fade))
+        to.depth < from.depth -> (h { -it / 4 } + androidx.compose.animation.fadeIn(fade)) togetherWith (ho { it } + androidx.compose.animation.fadeOut(fade))
+        to.tab == Tab.PLAYING && from.tab != Tab.PLAYING ->
+            (androidx.compose.animation.slideInVertically(spec) { it } + androidx.compose.animation.fadeIn(fade)) togetherWith androidx.compose.animation.fadeOut(fade)
+        from.tab == Tab.PLAYING && to.tab != Tab.PLAYING ->
+            androidx.compose.animation.fadeIn(fade) togetherWith (androidx.compose.animation.slideOutVertically(spec) { it } + androidx.compose.animation.fadeOut(fade))
+        else -> {
+            val right = (to.tab?.ordinal ?: 0) > (from.tab?.ordinal ?: 0)
+            val sign = if (right) 1 else -1
+            (h { it * sign } + androidx.compose.animation.fadeIn(fade)) togetherWith (ho { -it * sign } + androidx.compose.animation.fadeOut(fade))
+        }
+    }.let { t ->
+        // the sheet that moves must be drawn on top
+        when {
+            to.depth < from.depth || (from.tab == Tab.PLAYING && to.tab != Tab.PLAYING && to.depth == from.depth) -> { t.targetContentZIndex = -1f; t }
+            else -> { t.targetContentZIndex = 1f; t }
+        }
+    }
+}
 
 @Composable
 fun LumaRoot(vm: MainViewModel) {
@@ -96,22 +127,28 @@ fun LumaRoot(vm: MainViewModel) {
 
     androidx.compose.runtime.CompositionLocalProvider(LocalListStyle provides ListStyle(settings.showArtworkInLists, settings.compactRows)) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        when (top) {
-            is Screen.Detail -> DetailScreen(vm, top)
-            Screen.Settings -> SettingsScreen(vm)
-            is Screen.SettingsPage -> SettingsPageScreen(vm, top.id)
-            Screen.Choice -> ChoiceScreen(vm)
-            Screen.TagEditor -> TagEditorScreen(vm)
-            is Screen.LyricsEditor -> LyricsEditorScreen(vm, top.key)
-            Screen.Help -> HelpScreen(vm)
-            Screen.Import -> ImportScreen(vm)
-            Screen.Equalizer -> EqualizerScreen(vm)
-            Screen.Search -> SearchScreen(vm)
-            Screen.Stats -> StatsScreen(vm)
-            null -> when (vm.tab) {
-                Tab.HOME -> HomeScreen(vm)
-                Tab.PLAYING -> PlayingTab(vm)
-                Tab.LIBRARY -> LibraryScreen(vm)
+        androidx.compose.animation.AnimatedContent(
+            targetState = RootDest(vm.stack.size, top, if (top == null) vm.tab else null),
+            transitionSpec = { rootTransition(initialState, targetState) },
+            label = "screens",
+        ) { d ->
+            when (val sc = d.top) {
+                is Screen.Detail -> DetailScreen(vm, sc)
+                Screen.Settings -> SettingsScreen(vm)
+                is Screen.SettingsPage -> SettingsPageScreen(vm, sc.id)
+                Screen.Choice -> ChoiceScreen(vm)
+                Screen.TagEditor -> TagEditorScreen(vm)
+                is Screen.LyricsEditor -> LyricsEditorScreen(vm, sc.key)
+                Screen.Help -> HelpScreen(vm)
+                Screen.Import -> ImportScreen(vm)
+                Screen.Equalizer -> EqualizerScreen(vm)
+                Screen.Search -> SearchScreen(vm)
+                Screen.Stats -> StatsScreen(vm)
+                null -> when (d.tab) {
+                    Tab.PLAYING -> PlayingTab(vm)
+                    Tab.LIBRARY -> LibraryScreen(vm)
+                    else -> HomeScreen(vm)
+                }
             }
         }
 
@@ -126,7 +163,11 @@ fun LumaRoot(vm: MainViewModel) {
                     }
                 }
             }
-            if (!onPlayer && now.track != null) MiniPlayer(vm)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !onPlayer && now.track != null,
+                enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(300)) { it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
+                exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(300)) { it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
+            ) { MiniPlayer(vm) }
             NavBar(vm)
         }
     }
@@ -185,7 +226,8 @@ fun LumaRoot(vm: MainViewModel) {
 @Composable
 private fun NavBar(vm: MainViewModel) {
     val cs = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(28.dp), color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth().height(58.dp)) {
+    val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 620
+    Surface(shape = RoundedCornerShape(28.dp), color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth().height(if (short) 50.dp else 58.dp)) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             NavItem(Icons.Rounded.Home, "Home", vm.tab == Tab.HOME && vm.stack.isEmpty()) { vm.selectTab(Tab.HOME) }
             NavItem(Icons.Rounded.Album, "Playing", vm.tab == Tab.PLAYING && vm.stack.isEmpty()) { vm.selectTab(Tab.PLAYING) }

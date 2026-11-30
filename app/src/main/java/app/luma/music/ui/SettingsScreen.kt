@@ -23,6 +23,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
@@ -175,8 +182,8 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
     val u: ((AppSettings) -> AppSettings) -> Unit = { f -> vm.updateSettings(f) }
     val ctx = LocalContext.current
     val devices by vm.devices.collectAsStateWithLifecycle()
-    val longOpts = listOf(5, 10, 20, 30, 60)
-    return listOf(
+    val longOpts = listOf(1, 2, 3, 5, 10, 20, 30, 60)
+    val raw = listOf(
         SettingsPageDef("appearance", "Appearance", "Theme, colours, player look", Icons.Rounded.Palette, listOf(
             choice("Theme", s.theme, { when (it) { ThemeMode.SYSTEM -> "Follow system"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.BLACK -> "Black (AMOLED)"; ThemeMode.BY_TIME -> "Day / night by time" } }) { v -> u { it.copy(theme = v) } },
             PCustom("Colour theme") { ColorThemePicker(s.colorTheme) { v -> u { it.copy(colorTheme = v) } } },
@@ -193,6 +200,8 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
             PChoice("Album grid columns", listOf("Automatic", "2", "3", "4"), listOf(0, 2, 3, 4).indexOf(s.albumGridColumns).coerceAtLeast(0)) { i ->
                 u { it.copy(albumGridColumns = listOf(0, 2, 3, 4)[i]) } },
             PSwitch("Back button returns to the previous tab", "Off: Back from Library or Playing goes straight to Home", s.backReturnsToPreviousTab) { v -> u { it.copy(backReturnsToPreviousTab = v) } },
+            PSwitch("Shir Player lock screen", "Shows a Shir Player screen with artwork and controls over the lock screen while music plays", s.shirLockScreen) { v -> u { it.copy(shirLockScreen = v) } },
+            PSwitch("Show tabs as icons", "Library tab bar uses icons; the selected tab also shows its name", s.tabsAsIcons) { v -> u { it.copy(tabsAsIcons = v) } },
             PSwitch("Confirm before exiting", "Press Back twice to leave the app", s.confirmExit) { v -> u { it.copy(confirmExit = v) } },
             choice("Open the app on", s.startTab, { when (it) { StartTab.HOME -> "Home"; StartTab.PLAYING -> "Playing"; StartTab.LIBRARY -> "Library"; StartTab.LAST_USED -> "Last used tab" } }) { v -> u { it.copy(startTab = v) } },
             PHeader("Home"),
@@ -203,8 +212,8 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
         )),
         SettingsPageDef("library", "Library and scanning", "Folders, artists, sorting", Icons.Rounded.LibraryMusic, listOf(
             PAction(if (vm.scanning) "Scanning…" else "Rescan music now", vm.lastScan?.let { "Last scan: ${it.found} songs, ${it.added} new, ${it.removed} gone" }) { vm.rescan() },
-            PSwitch("Rescan when the app opens", "Picks up new and removed files", s.rescanOnLaunch) { v -> u { it.copy(rescanOnLaunch = v) } },
-            msChoice("Ignore files shorter than", s.minScanDurationSec * 1000L, listOf(0L, 5_000L, 10_000L, 30_000L, 60_000L, 120_000L)) { v -> u { it.copy(minScanDurationSec = (v / 1000).toInt()) } },
+            PSwitch("Only scan when I ask", "Off: the library also refreshes whenever the app opens", !s.rescanOnLaunch) { v -> u { it.copy(rescanOnLaunch = !v) } },
+            msChoice("Ignore files shorter than", s.minScanDurationSec * 1000L, listOf(0L, 5_000L, 10_000L, 30_000L, 60_000L, 120_000L, 180_000L, 300_000L)) { v -> u { it.copy(minScanDurationSec = (v / 1000).toInt()) } },
             PSwitch("Include non-music audio", "Recordings, audiobooks, podcasts, ringtones", s.includeNonMusicAudio) { v -> u { it.copy(includeNonMusicAudio = v) } },
             PNav("Excluded folders", if (s.excludedFolders.isEmpty()) "None" else "${s.excludedFolders.size} folders", "excluded"),
             PNav("Hidden songs", "Songs you hid from the library", "hidden"),
@@ -226,11 +235,11 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
             choice("Next and previous buttons", s.nextPrevMode, { when (it) { NextPrevMode.SKIP -> "Skip songs"; NextPrevMode.SEEK_FROM_MEDIA_BUTTONS -> "Fast-forward/rewind from headphones and car"; NextPrevMode.SEEK_ALWAYS -> "Always fast-forward/rewind" } }) { v -> u { it.copy(nextPrevMode = v) } },
             msChoice("Fast-forward step", s.seekForwardMs, listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 300_000L)) { v -> u { it.copy(seekForwardMs = v) } },
             msChoice("Rewind step", s.seekBackMs, listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 300_000L)) { v -> u { it.copy(seekBackMs = v) } },
-            choice("Fast-forward/rewind buttons in player", s.ffRwButtons, { when (it) { FfRwButtons.NEVER -> "Never"; FfRwButtons.ALWAYS -> "Always"; FfRwButtons.LONG_AUDIO_ONLY -> "Only for long audio" } }) { v -> u { it.copy(ffRwButtons = v) } },
-            PChoice("Long audio means longer than", longOpts.map { "$it min" }, longOpts.indexOf(s.longAudioMinutes), enabled = s.ffRwButtons == FfRwButtons.LONG_AUDIO_ONLY) { i -> u { it.copy(longAudioMinutes = longOpts[i]) } },
+            choice("Skip buttons in player (rewind / forward)", s.ffRwButtons, { when (it) { FfRwButtons.NEVER -> "Off"; FfRwButtons.ALWAYS -> "On for all songs"; FfRwButtons.LONG_AUDIO_ONLY -> "Only for songs longer than the time below" } }) { v -> u { it.copy(ffRwButtons = v) } },
+            PChoice("Only show for songs longer than", longOpts.map { "$it min" }, longOpts.indexOf(s.longAudioMinutes), enabled = s.ffRwButtons == FfRwButtons.LONG_AUDIO_ONLY) { i -> u { it.copy(longAudioMinutes = longOpts[i]) } },
             choice("Repeat button", s.repeatUi, { if (it == ControlsUi.SIMPLE) "Simple: tap to cycle" else "Advanced: tap for all options" }) { v -> u { it.copy(repeatUi = v) } },
             choice("Speed control", s.speedUi, { if (it == ControlsUi.SIMPLE) "Simple: presets" else "Advanced: exact speed and pitch" }) { v -> u { it.copy(speedUi = v) } },
-            PSwitch("Skip silence", null, s.skipSilence) { v -> u { it.copy(skipSilence = v) } },
+            PSwitch("Skip silence", "For every song. To skip silence in one song only, use its Now Playing menu", s.skipSilence) { v -> u { it.copy(skipSilence = v) } },
             PSwitch("Fade on play and pause", "A short fade instead of an abrupt stop/start", s.fadeOnPlayPause) { v -> u { it.copy(fadeOnPlayPause = v) } },
             PSwitch("Pause after each song", "Handy for practice, language lessons or quizzes", s.pauseAfterEachSong) { v -> u { it.copy(pauseAfterEachSong = v) } },
             PHeader("Shuffle"),
@@ -244,12 +253,18 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
             PSwitch("Start playing when the app opens", null, s.playOnLaunch) { v -> u { it.copy(playOnLaunch = v) } },
             PSwitch("Stop when the app is swiped away", null, s.stopOnTaskRemoved) { v -> u { it.copy(stopOnTaskRemoved = v) } },
             PSwitch("Pause for other apps' audio", "Calls, navigation, other players", s.handleAudioFocus) { v -> u { it.copy(handleAudioFocus = v) } },
-            PSwitch("Pause when headphones are unplugged", null, s.pauseOnNoisy) { v -> u { it.copy(pauseOnNoisy = v) } },
-            PSwitch("Play when headphones connect", "Wired or Bluetooth", s.resumeOnHeadsetConnect) { v -> u { it.copy(resumeOnHeadsetConnect = v) } },
+            PSwitch("Pause when disconnected", "Headphones unplugged or Bluetooth lost", s.pauseOnNoisy) { v -> u { it.copy(pauseOnNoisy = v) } },
+            PSwitch("Resume when Bluetooth connects", null, s.resumeOnBluetoothConnect) { v -> u { it.copy(resumeOnBluetoothConnect = v) } },
+            PSwitch("Resume when aux connects", "Wired headphones, 3.5 mm aux or USB audio", s.resumeOnAuxConnect) { v -> u { it.copy(resumeOnAuxConnect = v) } },
+            PSwitch("Resume only if paused by the disconnection", "Off: any connection starts the music, even if you paused it yourself",
+                s.resumeOnlyIfPausedByDisconnect, s.resumeOnBluetoothConnect || s.resumeOnAuxConnect) { v -> u { it.copy(resumeOnlyIfPausedByDisconnect = v) } },
         )),
         SettingsPageDef("notification", "Notification and widgets", "Extra buttons, widget look", Icons.Rounded.Widgets, listOf(
-            PSwitch("Favourite button", "In the notification, lock screen and car", s.notifFavouriteButton) { v -> u { it.copy(notifFavouriteButton = v) } },
-            PSwitch("Rewind and fast-forward buttons", "In the notification and lock screen", s.notifSeekButtons) { v -> u { it.copy(notifSeekButtons = v) } },
+            PChoice("Notification button 1", listOf("None", "Favourite", "Rewind", "Fast-forward", "Loop (repeat all / repeat one / shuffle)", "Next", "Shuffle", "Repeat"), s.notifSlot1) { v -> u { it.copy(notifSlot1 = v) } },
+            PChoice("Notification button 2", listOf("None", "Favourite", "Rewind", "Fast-forward", "Loop (repeat all / repeat one / shuffle)", "Next", "Shuffle", "Repeat"), s.notifSlot2) { v -> u { it.copy(notifSlot2 = v) } },
+            PChoice("Notification button 3", listOf("None", "Favourite", "Rewind", "Fast-forward", "Loop (repeat all / repeat one / shuffle)", "Next", "Shuffle", "Repeat"), s.notifSlot3) { v -> u { it.copy(notifSlot3 = v) } },
+            PChoice("Notification background", listOf("Match with system", "Album art", "Light", "Dark"), s.notifBackground) { v -> u { it.copy(notifBackground = v) } },
+            PSwitch("Close button", "Adds an X that stops playback and removes the notification", s.notifCloseButton) { v -> u { it.copy(notifCloseButton = v) } },
             PSwitch("Share artwork with the system", "Lock screen, notification, car and smartwatch show album art", s.shareArtworkWithSystem) { v -> u { it.copy(shareArtworkWithSystem = v) } },
             PHeader("Home-screen widgets"),
             choice("Widget theme", s.widgetTheme, { when (it) { WidgetTheme.SYSTEM -> "Follow system"; WidgetTheme.LIGHT -> "Light"; WidgetTheme.DARK -> "Dark"; WidgetTheme.ARTWORK_COLOUR -> "Colour from artwork" } }) { v -> u { it.copy(widgetTheme = v) } },
@@ -342,6 +357,108 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
             PAction("Help and info", "What's new, our commitment, licences") { vm.open(Screen.Help) },
         )),
     )
+    return arrangeLikeMusicolet(raw)
+}
+
+/** Pages hidden from the main list (reached from inside other pages). */
+private val HIDDEN_PAGES = setOf("menu")
+
+/**
+ * Sorts the settings into pages: General, Interface, Playback, Audio, Song library and tags, Queues,
+ * Resume and play count, Headset/Bluetooth, Notification and widgets, Backup, Advanced. Options are
+ * picked by title; anything not named lands at the end of Advanced, so no setting can go missing.
+ */
+private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>): List<SettingsPageDef> {
+    val all = raw.filter { it.id != "menu" && it.id != "help" }.flatMap { it.items }.filter { it !is PHeader }
+    val byTitle = all.associateBy { it.title }
+    val used = HashSet<String>()
+    fun pick(vararg titles: String): List<Pref> = titles.mapNotNull { t -> byTitle[t]?.also { used += t } }
+    val ic = androidx.compose.material.icons.Icons.Rounded
+
+    fun starts(prefix: String): List<Pref> = all.filter { it.title.startsWith(prefix) }.also { l -> l.forEach { used += it.title } }
+
+    val general = SettingsPageDef("general", "General", "Start-up, back button, tapping songs", ic.Settings,
+        listOf<Pref>(PHeader("Opening and closing")) + pick("Open the app on", "Start playing when the app opens", "Stop when the app is swiped away",
+            "Back button returns to the previous tab", "Confirm before exiting") +
+        PHeader("Lists") + pick("Tapping a song") +
+        PHeader("Language") + PCustom("Language") {
+            Text("Shir Player is in English only for now.", Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        })
+
+    val interfacePage = SettingsPageDef("interface", "Interface", "Theme, colours, lists, tabs, menus", ic.Palette,
+        listOf<Pref>(PHeader("Look")) + pick("Theme", "Colour theme", "Now Playing background", "Blur strength", "Background dimming",
+            "Colour the player from artwork", "Progress bar", "Artwork shape in player", "Keep screen on in player", "Volume slider in player") +
+        PHeader("Lists") + pick("Show artwork in lists", "Compact lists", "Album grid columns") +
+        PHeader("Tabs and Home") + pick("Shir Player lock screen", "Show tabs as icons", "Library tabs", "Listening stats", "Smart Mix", "Transitions") +
+        PHeader("Options and menus") + PNav("Song menu", "Choose which options appear in menus", "menu"))
+
+    val playback = SettingsPageDef("playback", "Playback", "Buttons, speed, shuffle, fades, sleep", ic.PlayCircle,
+        listOf<Pref>(PHeader("Buttons")) + pick("Previous button restarts the song after", "Next and previous buttons", "Fast-forward step", "Rewind step",
+            "Skip buttons in player (rewind / forward)", "Only show for songs longer than", "Repeat button") +
+        PHeader("Speed and pitch") + pick("Speed control") +
+        PHeader("Between songs") + pick("Pause after each song", "Fade on play and pause", "Fade between songs", "Fade length", "Fade curve", "Skip silence") +
+        PHeader("Shuffle") + pick("Shuffle by", "Shuffle only songs below the current one") +
+        PHeader("Sleep timer") + pick("Fade out at the end", "Let the last song finish"))
+
+    val audio = SettingsPageDef("audio", "Audio", "Equaliser, volume, ReplayGain", ic.Equalizer,
+        pick("Equaliser", "Separate equaliser for each device", "Remembered devices") +
+        PHeader("Volume") + pick("Pause when the volume is muted", "Resume when unmuted", "Warn instead of playing at zero volume") +
+        PHeader("Audio focus") + pick("Pause for other apps' audio") +
+        PHeader("ReplayGain") + pick("ReplayGain", "Pre-amp", "Prevent clipping"))
+
+    val scan = SettingsPageDef("scan", "Scan library", "Excluded folders, short songs, when to scan", ic.Refresh,
+        listOf<Pref>(PHeader("When to scan")) + pick("Only scan when I ask") + starts("Rescan music now") + starts("Scanning") + pick("Force full rescan") +
+        PHeader("What to include") + pick("Ignore files shorter than", "Include non-music audio") +
+        PHeader("Folders") + pick("Excluded folders"))
+
+    val library = SettingsPageDef("library", "Song library and tags", "Scanning, folders, tags, lyrics", ic.LibraryMusic,
+        listOf<Pref>(PHeader("Hidden")) + pick("Hidden songs") +
+        PHeader("Tags and names") + pick("Artist separators", "Group albums by album artist", "Ignore \"The\", \"A\", \"An\" when sorting",
+            "Use file name as title", "Hide website clutter in tags") +
+        PHeader("Recent lists") + pick("\"Recently added\" covers", "\"Recently played\" covers") +
+        PHeader("Lyrics") + pick("Text size", "Follow the song"))
+
+    val queues = SettingsPageDef("queues", "Queues", "Multiple queues, duplicates", Icons.AutoMirrored.Rounded.QueueMusic,
+        pick("A new queue for each folder, album, artist or playlist", "When a queue with that name already exists", "Queues to keep",
+            "Continue other queues from where they left off", "Reshuffle a queue when it ends", "Allow the same song twice in a queue"))
+
+    val resume = SettingsPageDef("resume", "Resume and play count", "Song positions, what counts as a play", ic.History,
+        listOf<Pref>(PHeader("Resume position")) + pick("Remember position in each song", "Only for songs longer than", "Resume without asking",
+            "Save position every", "Forget position this close to the end") +
+        PHeader("Play count") + pick("A play counts after", "Share of the song", "Listening time"))
+
+    val headset = SettingsPageDef("headset", "Headset, Bluetooth and speakers", "Button clicks, plugging in", ic.Headphones,
+        listOf<Pref>(PHeader("Earphone buttons")) + pick("Double click", "Triple click", "Time between clicks") +
+        PHeader("Connecting and disconnecting") + pick("Pause when disconnected", "Resume when Bluetooth connects", "Resume when aux connects",
+            "Resume only if paused by the disconnection"))
+
+    val notif = SettingsPageDef("notification", "Notification and widgets", "Notification buttons, widget look", ic.Notifications,
+        listOf<Pref>(PHeader("Notification")) + pick("Notification button 1", "Notification button 2", "Notification button 3", "Notification background", "Close button", "Share artwork with the system") +
+        PHeader("HomeScreen widgets") + pick("Widget theme", "Widget background", "Show artwork in widgets", "Widget help") +
+        PHeader("Lock screen") + PCustom("Lock screen") {
+            Text("Shir Player uses the standard system lock-screen controls, with the buttons you chose above.",
+                Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        })
+
+    val backup = SettingsPageDef("backup", "Backup and restore", "Backup, import, statistics export", ic.Backup,
+        pick("Back up now", "Restore from a backup") +
+        PHeader("Automatic backup") + pick("Back up automatically", "Automatic backup folder") +
+        PHeader("Musicolet") + pick("Import from Musicolet") +
+        PHeader("Statistics") + pick("Export most played songs (CSV)", "Export most played artists (CSV)", "Export CSV automatically",
+            "Change export folder", "Clear listening history", "Reset all play counts") +
+        PHeader("Playlists") + pick("Import a playlist (.m3u)", "Export a playlist (.m3u8)", "Skip songs already in the playlist"))
+
+    // Advanced: rarely-used and maintenance options. Anything not placed above also lands here, so nothing is lost.
+    val advancedItems = listOf<Pref>(PHeader("Maintenance")) + pick("Force full rescan", "All files access") +
+        starts("Calculat")
+    val leftovers = all.filter { it.title !in used }
+    val advanced = SettingsPageDef("advanced", "Advanced", "Maintenance and rarely used options", ic.Tune,
+        if (leftovers.isEmpty()) advancedItems else advancedItems + PHeader("More") + leftovers)
+
+    val menu = raw.first { it.id == "menu" }
+    val help = raw.first { it.id == "help" }
+    return listOf(general, interfacePage, playback, audio, scan, library, queues, resume, headset, notif, backup, advanced, menu, help)
 }
 
 // ------------------------------------------------------------------ screens
@@ -361,7 +478,7 @@ fun SettingsScreen(vm: MainViewModel) {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true, shape = CircleShape,
             placeholder = { Text("Search settings") }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
         if (query.isBlank()) LazyColumn(Modifier.fillMaxSize().padding(top = 6.dp), contentPadding = ListBottomPadding) {
-            items(pages, key = { it.id }) { p ->
+            items(pages.filter { it.id !in HIDDEN_PAGES }, key = { it.id }) { p ->
                 Row(Modifier.fillMaxWidth().clickable { if (p.id == "help") vm.open(Screen.Help) else vm.open(Screen.SettingsPage(p.id)) }
                     .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
@@ -371,6 +488,12 @@ fun SettingsScreen(vm: MainViewModel) {
                         Text(p.title, style = MaterialTheme.typography.bodyLarge)
                         Text(p.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+            }
+            item(key = "quick-backup") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilledTonalButton({ launch.backup() }, Modifier.weight(1f)) { Icon(Icons.Rounded.Backup, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text("Back up") }
+                    androidx.compose.material3.FilledTonalButton({ launch.restore() }, Modifier.weight(1f)) { Icon(Icons.Rounded.Restore, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text("Restore") }
                 }
             }
         } else {

@@ -242,6 +242,9 @@ fun ActionSheet(title: String, subtitle: String, art: Any?, actions: List<MenuAc
     }
 }
 
+private val NOW_PLAYING_HIDDEN = setOf("play_next", "preview", "rename")
+private val LIBRARY_HIDDEN = setOf("select", "go_album", "go_folder", "rename")
+
 /** Per-song options in Musicolet's order. Items the user hid in Settings → Song menu are left out. */
 fun songActions(
     vm: MainViewModel,
@@ -251,6 +254,8 @@ fun songActions(
     onAddToPlaylist: () -> Unit,
     extra: List<MenuAction> = emptyList(),
     onSelect: (() -> Unit)? = null,
+    /** Menu opened from the Now Playing tab: no play next / preview / rename. Library menus: no select / go to album / go to folder / rename. */
+    nowPlaying: Boolean = false,
 ): List<MenuAction> {
     val keys = tracks.map { it.key }
     val one = tracks.singleOrNull()
@@ -302,7 +307,7 @@ fun songActions(
         add(MenuAction("Clear playback history", Icons.Rounded.History, "clear_history") { vm.clearHistoryFor(keys) })
         add(MenuAction("Hide from library", Icons.Rounded.VisibilityOff, "hide") { vm.hide(keys) })
         add(MenuAction(if (one != null) "Delete file" else "Delete ${tracks.size} files", Icons.Rounded.Delete, "delete") { vm.confirmDelete = tracks })
-    }.filter { it.id.isEmpty() || it.id !in hidden }
+    }.filter { it.id.isEmpty() || (it.id !in hidden && it.id !in (if (nowPlaying) NOW_PLAYING_HIDDEN else LIBRARY_HIDDEN)) }
 }
 
 /**
