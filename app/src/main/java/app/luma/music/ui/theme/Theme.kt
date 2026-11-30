@@ -223,7 +223,12 @@ private fun Color.on(bg: Color, min: Double = 4.5): Color =
     else if (ColorUtils.calculateContrast(Color.White.toArgb(), bg.toArgb()) >= ColorUtils.calculateContrast(Color.Black.toArgb(), bg.toArgb())) Color.White else Color.Black
 
 private fun ColorScheme.readable(): ColorScheme = copy(
-    onPrimary = onPrimary.on(primary), onSecondary = onSecondary.on(secondary), onTertiary = onTertiary.on(tertiary),
+    onPrimary = onPrimary.on(primary),
+    // `secondary` is intentionally translucent in the dark palette. Resolve it over
+    // the theme background before passing it to calculateContrast(), which requires
+    // an opaque background colour.
+    onSecondary = onSecondary.on(Color(ColorUtils.compositeColors(secondary.toArgb(), background.toArgb()))),
+    onTertiary = onTertiary.on(tertiary),
     onPrimaryContainer = onPrimaryContainer.on(primaryContainer), onSecondaryContainer = onSecondaryContainer.on(secondaryContainer),
     onTertiaryContainer = onTertiaryContainer.on(tertiaryContainer),
     onBackground = onBackground.on(background), onSurface = onSurface.on(surface),
