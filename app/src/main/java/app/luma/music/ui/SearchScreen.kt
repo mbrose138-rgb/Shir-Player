@@ -59,7 +59,7 @@ fun SearchScreen(vm: MainViewModel) {
                 leadingIcon = { Icon(Icons.Rounded.Search, null) }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
         }
         if (vm.selection.isNotEmpty()) SelectionBar(vm, hits)
-        TrackList(vm, hits, "Search: $q", Modifier.fillMaxSize()) {
+        TrackList(vm, hits, "Search: $q", Modifier.fillMaxSize(), header = {
             if (artists.isNotEmpty()) {
                 item { SectionLabel("Artists") }
                 artists.forEach { a ->
@@ -78,6 +78,6 @@ fun SearchScreen(vm: MainViewModel) {
             }
             if (hits.isNotEmpty()) item { SectionLabel("Songs · ${hits.size}") }
             else if (words.isNotEmpty()) item { Text("No matches", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
+        })
     }
 }

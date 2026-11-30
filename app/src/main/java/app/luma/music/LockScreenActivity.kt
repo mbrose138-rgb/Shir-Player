@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,7 +98,7 @@ private fun LockScreen(s: app.luma.music.playback.NowPlaying, onPlay: () -> Unit
     var lift by remember { mutableStateOf(0f) }
     Box(Modifier.fillMaxSize().background(cs.background)
         .pointerInput(Unit) {
-            androidx.compose.foundation.gestures.detectVerticalDragGestures(
+            detectVerticalDragGestures(
                 onDragStart = { lift = 0f },
                 onDragEnd = { if (lift < -300f) onClose() else lift = 0f },
                 onDragCancel = { lift = 0f },

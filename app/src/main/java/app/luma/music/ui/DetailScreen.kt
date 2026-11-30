@@ -103,7 +103,7 @@ fun DetailScreen(vm: MainViewModel, d: Screen.Detail) {
                     MenuAction("Move down", Icons.Rounded.ArrowDownward) { vm.movePlaylistItem(playlistId, i, i + 1) },
                 )
             },
-        ) {
+            header = {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     when (d.kind) {
@@ -147,6 +147,7 @@ fun DetailScreen(vm: MainViewModel, d: Screen.Detail) {
                     }
                 } else items(artistAlbums.size) { i -> val a = artistAlbums[i]; AlbumRow(a) { vm.open(Screen.Detail(ListKind.ALBUM, a.key, a.name)) } }
                 item { SectionLabel("Songs") }
+            }
             }
         }
     }

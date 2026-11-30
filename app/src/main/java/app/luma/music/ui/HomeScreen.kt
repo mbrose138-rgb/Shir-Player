@@ -170,7 +170,7 @@ fun HomeScreen(vm: MainViewModel) {
         }
         item {
             val subtitle = if (mix.isEmpty()) "Scan your music to build it" else "Today's mix for you"
-            val playMix = { if (mix.isNotEmpty()) vm.play("Your Mix", mix.map { it.track }, 0) else vm.rescan() }
+            val playMix: () -> Unit = { if (mix.isNotEmpty()) vm.play("Your Mix", mix.map { it.track }, 0) else vm.rescan() }
             if (shortScreen) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Your Mix", fontSize = 26.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium)

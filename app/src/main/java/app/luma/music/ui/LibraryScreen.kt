@@ -441,7 +441,7 @@ private fun FoldersPage(vm: MainViewModel, rows: List<TrackRow>) {
     }
     val here = remember(rows, cur) { rows.filter { it.track.folder == cur }.sortedBy { it.track.path.substringAfterLast('/').lowercase() } }
     TrackList(vm, here, cur.substringAfterLast('/').ifEmpty { "Folder" }, Modifier.fillMaxSize(),
-        subtitle = { it.track.path.substringAfterLast('/') }) {
+        subtitle = { it.track.path.substringAfterLast('/') }, header = {
         item {
             SectionLabel(cur.removePrefix(root).ifEmpty { "/" }.let { if (it.startsWith("/")) it else "/$it" }) {
                 TextButton({ vm.updateSettings { it.copy(foldersAsTree = false) } }) { Text("Flat view") }
@@ -454,7 +454,7 @@ private fun FoldersPage(vm: MainViewModel, rows: List<TrackRow>) {
             FolderRow(c, "$n songs") { path = full }
         }
         if (here.isNotEmpty() && children.isNotEmpty()) item { SectionLabel("${here.size} songs here") }
-    }
+    })
 }
 
 @Composable

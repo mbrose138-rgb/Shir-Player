@@ -1,6 +1,8 @@
 package app.luma.music.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
@@ -172,7 +174,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
         .pointerInput(settings.swipeDownClosesPlayer) {
             if (!settings.swipeDownClosesPlayer) return@pointerInput
             var total = 0f
-            androidx.compose.foundation.gestures.detectVerticalDragGestures(
+            detectVerticalDragGestures(
                 onDragStart = { total = 0f },
                 onDragEnd = { if (total > 260f) vm.playerOpen = false; total = 0f },
                 onDragCancel = { total = 0f },
@@ -212,7 +214,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
                     .pointerInput(settings.swipeArtChangesSong) {
                         if (!settings.swipeArtChangesSong) return@pointerInput
                         var total = 0f
-                        androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                        detectHorizontalDragGestures(
                             onDragStart = { total = 0f },
                             onDragEnd = { if (total > 140f) { buzz(); vm.engine.previous() } else if (total < -140f) { buzz(); vm.engine.next() }; total = 0f },
                             onDragCancel = { total = 0f },
