@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="shuffle_all" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_shuffle">
+        <intent android:action="app.luma.music.OPEN" android:targetPackage="com.binnyrose.shirplayer"
+            android:targetClass="app.luma.music.MainActivity">
+            <extra android:name="kind" android:value="SHUFFLE_ALL" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="favourites" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_favourites">
+        <intent android:action="app.luma.music.OPEN" android:targetPackage="com.binnyrose.shirplayer"
+            android:targetClass="app.luma.music.MainActivity">
+            <extra android:name="kind" android:value="FAVOURITES" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="recent" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_recent">
+        <intent android:action="app.luma.music.OPEN" android:targetPackage="com.binnyrose.shirplayer"
+            android:targetClass="app.luma.music.MainActivity">
+            <extra android:name="kind" android:value="RECENTLY_ADDED" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="search" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_search">
+        <intent android:action="app.luma.music.OPEN" android:targetPackage="com.binnyrose.shirplayer"
+            android:targetClass="app.luma.music.MainActivity">
+            <extra android:name="kind" android:value="SEARCH" />
+        </intent>
+    </shortcut>
+</shortcuts>

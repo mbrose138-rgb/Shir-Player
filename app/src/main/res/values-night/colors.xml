@@ -1,0 +1,5 @@
+<resources>
+    <color name="splash_bg">#FF16130C</color>
+    <color name="icon_bg">#FF4C4300</color>
+    <color name="icon_fg">#FFE7D27A</color>
+</resources>

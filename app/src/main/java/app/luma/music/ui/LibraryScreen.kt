@@ -1,0 +1,446 @@
+package app.luma.music.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.luma.music.data.AlbumSort
+import app.luma.music.data.ArtistSort
+import app.luma.music.data.GroupSort
+import app.luma.music.data.SongSort
+import app.luma.music.data.db.TrackRow
+import app.luma.music.playback.artUri
+
+val LIBRARY_PAGES = listOf("Songs", "Albums", "Artists", "Album artists", "Genres", "Folders", "Playlists")
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun LibraryScreen(vm: MainViewModel) {
+    val rows by vm.library.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val cs = MaterialTheme.colorScheme
+    val pages = remember(settings.hiddenLibraryTabs) { LIBRARY_PAGES.filter { it !in settings.hiddenLibraryTabs }.ifEmpty { listOf("Songs") } }
+    val pageCount by androidx.compose.runtime.rememberUpdatedState(pages.size) // stays right when tabs are hidden/shown
+    val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = vm.libraryPage.coerceIn(0, pages.lastIndex)) { pageCount }
+    val chipRow = androidx.compose.foundation.lazy.rememberLazyListState()
+    // keep chips, pager and the remembered page in step (tap a chip or swipe)
+    LaunchedEffect(vm.libraryPage) { if (vm.libraryPage in pages.indices && pager.currentPage != vm.libraryPage) pager.animateScrollToPage(vm.libraryPage) }
+    LaunchedEffect(pager.currentPage) {
+        if (vm.libraryPage != pager.currentPage) { vm.libraryPage = pager.currentPage; vm.selection.clear() }
+        chipRow.animateScrollToItem((pager.currentPage - 1).coerceAtLeast(0))
+    }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        if (vm.selection.isNotEmpty() && pages.getOrNull(pager.currentPage) == "Songs") SelectionBar(vm, rows)
+        else Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Library", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+            CircleIconButton(Icons.Rounded.Search, "Search") { vm.open(Screen.Search) }
+            Spacer(Modifier.size(6.dp))
+            CircleIconButton(Icons.Rounded.Refresh, "Rescan") { vm.rescan() }
+            Spacer(Modifier.size(6.dp))
+            CircleIconButton(Icons.Rounded.Settings, "Settings") { vm.open(Screen.Settings) }
+        }
+        if (vm.scanning) PixelProgressBar(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+        LazyRow(state = chipRow, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            itemsIndexed(pages) { i, p ->
+                FilterChip(
+                    selected = pager.currentPage == i, onClick = { vm.libraryPage = i },
+                    label = { Text(p) }, shape = CircleShape,
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cs.primary, selectedLabelColor = cs.onPrimary),
+                    border = null,
+                )
+            }
+        }
+        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 0, key = { pages[it] }) { i ->
+            val page = pages[i]
+            if (rows.isEmpty() && page != "Playlists") { EmptyLibrary(vm); return@HorizontalPager }
+            when (page) {
+                "Songs" -> SongsPage(vm, rows)
+                "Albums" -> AlbumsPage(vm, rows)
+                "Artists" -> ArtistsPage(vm, rows)
+                "Album artists" -> GroupPage(vm, rows, ListKind.ALBUM_ARTIST, "album artists") { listOf(it.track.albumArtist.ifEmpty { it.track.artist }) }
+                "Genres" -> GroupPage(vm, rows, ListKind.GENRE, "genres") { listOf(it.track.genre) }
+                "Folders" -> FoldersPage(vm, rows)
+                else -> PlaylistsPage(vm)
+            }
+        }
+    }
+}
+
+/** "48 artists · Most songs ▾" row: tap the label for sort options; optional trailing view switch. */
+@Composable
+fun <T : Enum<T>> SortHeader(count: String, options: List<T>, current: T, reverse: Boolean, label: (T) -> String,
+                             onPick: (T, Boolean) -> Unit, trailing: (@Composable () -> Unit)? = null) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            Row(Modifier.clip(CircleShape).clickable { open = true }.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("$count · ${label(current)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(if (reverse) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, "Sort", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            DropdownMenu(open, { open = false }) {
+                options.forEach { o ->
+                    DropdownMenuItem(text = { Text(label(o) + if (o == current) (if (reverse) "  ↑" else "  ↓") else "") },
+                        onClick = { onPick(o, if (o == current) !reverse else false); open = false })
+                }
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun EmptyLibrary(vm: MainViewModel) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (vm.scanning) { PixelLoading(caption = "Looking for music on this phone…"); return@Column }
+        Text("Your library is empty", style = MaterialTheme.typography.titleLarge)
+        Text("Scan this phone for music files. Nothing leaves the device.", textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+        PillButton(if (vm.scanning) "Scanning…" else "Scan for music", Icons.Rounded.Refresh, true) { vm.rescan() }
+        vm.lastScan?.let { Text("Found ${it.found} songs", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+private fun SongsPage(vm: MainViewModel, rows: List<TrackRow>) {
+    val st by vm.settings.collectAsStateWithLifecycle()
+    val sorted = remember(rows, st.songSort, st.songSortReverse, st.ignoreArticlesInSort) { vm.sortSongs(rows) }
+    TrackList(vm, sorted, "All songs", header = {
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                PillButton("Shuffle ${rows.size}", Icons.Rounded.Shuffle, false, Modifier.weight(1f)) { vm.shuffle("All songs", sorted.map { it.track }) }
+            }
+        }
+        item {
+            SortHeader("${rows.size} songs", SongSort.entries, st.songSort, st.songSortReverse, { it.label() }, { o, r -> vm.updateSettings { it.copy(songSort = o, songSortReverse = r) } })
+        }
+    })
+}
+
+fun SongSort.label() = when (this) {
+    SongSort.TITLE -> "Title"; SongSort.ARTIST -> "Artist"; SongSort.ALBUM -> "Album"; SongSort.DATE_ADDED -> "Date added"
+    SongSort.DATE_MODIFIED -> "Date modified"; SongSort.DURATION -> "Duration"; SongSort.MOST_PLAYED -> "Most played"
+    SongSort.LAST_PLAYED -> "Last played"; SongSort.FILE_NAME -> "File name"; SongSort.YEAR -> "Year"
+    SongSort.LEAST_PLAYED -> "Least played"; SongSort.FOLDER_PATH -> "Folder path"
+}
+fun AlbumSort.label() = when (this) { AlbumSort.NAME -> "Name"; AlbumSort.ARTIST -> "Artist"; AlbumSort.ALBUM_ARTIST -> "Album artist"; AlbumSort.COMPOSER -> "Composer"; AlbumSort.YEAR -> "Year"; AlbumSort.SONGS -> "Most songs"; AlbumSort.PLAYS -> "Most played"; AlbumSort.DATE_ADDED -> "Recently added" }
+fun ArtistSort.label() = when (this) { ArtistSort.NAME -> "Name"; ArtistSort.SONGS -> "Most songs"; ArtistSort.ALBUMS -> "Most albums"; ArtistSort.PLAYS -> "Most played" }
+fun GroupSort.label() = when (this) { GroupSort.NAME -> "Name"; GroupSort.SONGS -> "Most songs"; GroupSort.PLAYS -> "Most played" }
+
+data class AlbumInfo(val key: String, val name: String, val artist: String, val year: Int, val count: Int, val art: Any?, val plays: Int = 0, val added: Long = 0,
+    val trackArtist: String = "", val composer: String = "")
+
+fun albumsOf(rows: List<TrackRow>): List<AlbumInfo> = rows.groupBy { MainViewModel.albumKey(it.track) }.map { (k, l) ->
+    val t = l.first().track
+    AlbumInfo(k, t.album.ifEmpty { "Unknown album" }, t.albumArtist.ifEmpty { t.artist }.ifEmpty { "Unknown artist" },
+        l.maxOf { it.track.year }, l.size, t.artUri(), l.sumOf { it.playsTotal ?: 0 }, l.maxOf { it.track.dateAdded },
+        t.artist.ifEmpty { "Unknown artist" }, l.firstOrNull { it.track.composer.isNotEmpty() }?.track?.composer.orEmpty())
+}.sortedBy { MainViewModel.sortKey(it.name) }
+
+fun sortAlbums(l: List<AlbumInfo>, sort: AlbumSort, reverse: Boolean): List<AlbumInfo> {
+    val r = when (sort) {
+        AlbumSort.NAME -> l.sortedBy { MainViewModel.sortKey(it.name) }
+        AlbumSort.ARTIST -> l.sortedWith(compareBy({ MainViewModel.sortKey(it.trackArtist) }, { MainViewModel.sortKey(it.name) }))
+        AlbumSort.ALBUM_ARTIST -> l.sortedWith(compareBy({ MainViewModel.sortKey(it.artist) }, { MainViewModel.sortKey(it.name) }))
+        AlbumSort.COMPOSER -> l.sortedWith(compareBy({ it.composer.isEmpty() }, { MainViewModel.sortKey(it.composer) }, { MainViewModel.sortKey(it.name) }))
+        AlbumSort.YEAR -> l.sortedByDescending { it.year }
+        AlbumSort.SONGS -> l.sortedByDescending { it.count }
+        AlbumSort.PLAYS -> l.sortedByDescending { it.plays }
+        AlbumSort.DATE_ADDED -> l.sortedByDescending { it.added }
+    }
+    return if (reverse) r.reversed() else r
+}
+
+@Composable
+private fun AlbumsPage(vm: MainViewModel, rows: List<TrackRow>) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val albums = remember(rows, settings.albumSort, settings.albumSortReverse, settings.groupAlbumsByAlbumArtist) {
+        sortAlbums(albumsOf(rows), settings.albumSort, settings.albumSortReverse)
+    }
+    Column {
+        SortHeader("${albums.size} albums", AlbumSort.entries, settings.albumSort, settings.albumSortReverse, { it.label() },
+            { o, r -> vm.updateSettings { it.copy(albumSort = o, albumSortReverse = r) } }) {
+            ViewToggle(settings.albumsAsGrid) { g -> vm.updateSettings { it.copy(albumsAsGrid = g) } }
+        }
+        AlbumCollection(vm, albums, settings.albumsAsGrid, Modifier.fillMaxSize())
+    }
+}
+
+/** Albums as a 2-column square grid or as rows; used by the Albums tab and artist pages. */
+@Composable
+fun AlbumCollection(vm: MainViewModel, albums: List<AlbumInfo>, grid: Boolean, modifier: Modifier = Modifier) {
+    val open = { a: AlbumInfo -> vm.open(Screen.Detail(ListKind.ALBUM, a.key, a.name)) }
+    val cols by vm.settings.collectAsStateWithLifecycle()
+    if (grid) LazyVerticalGrid(
+        if (cols.albumGridColumns >= 2) GridCells.Fixed(cols.albumGridColumns) else GridCells.Adaptive(minSize = 108.dp), modifier, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 144.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) { items(albums, key = { it.key }) { a -> AlbumTile(a) { open(a) } } }
+    else LazyColumn(modifier, contentPadding = ListBottomPadding) { items(albums, key = { it.key }) { a -> AlbumRow(a) { open(a) } } }
+}
+
+@Composable
+fun AlbumTile(a: AlbumInfo, onClick: () -> Unit) {
+    Column(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
+        Artwork(a.art, shape = MaterialTheme.shapes.medium, fallback = Icons.Rounded.Album)
+        Text(a.name, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("${a.artist} · ${a.count}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun AlbumRow(a: AlbumInfo, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Artwork(a.art, size = 46.dp, fallback = Icons.Rounded.Album)
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(a.artist, "${a.count} songs", a.year.takeIf { it > 0 }?.toString()).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+data class ArtistInfo(val name: String, val songs: Int, val plays: Int, val share: Float, val albums: Int = 0)
+
+fun artistsOf(rows: List<TrackRow>): List<ArtistInfo> {
+    val totalPlays = rows.sumOf { it.playsTotal ?: 0 }.coerceAtLeast(1)
+    val songs = HashMap<String, Int>(); val plays = HashMap<String, Int>(); val albums = HashMap<String, MutableSet<String>>()
+    rows.forEach { r -> MainViewModel.splitArtists(r.track.artist).forEach { a ->
+        songs[a] = (songs[a] ?: 0) + 1; plays[a] = (plays[a] ?: 0) + (r.playsTotal ?: 0)
+        albums.getOrPut(a) { HashSet() }.add(r.track.album)
+    } }
+    return songs.map { (n, c) -> ArtistInfo(n, c, plays[n] ?: 0, (plays[n] ?: 0) / totalPlays.toFloat(), albums[n]?.size ?: 0) }
+}
+
+fun sortArtists(l: List<ArtistInfo>, sort: ArtistSort, reverse: Boolean): List<ArtistInfo> {
+    val r = when (sort) {
+        ArtistSort.NAME -> l.sortedBy { MainViewModel.sortKey(it.name) }
+        ArtistSort.SONGS -> l.sortedByDescending { it.songs }
+        ArtistSort.ALBUMS -> l.sortedByDescending { it.albums }
+        ArtistSort.PLAYS -> l.sortedByDescending { it.plays }
+    }
+    return if (reverse) r.reversed() else r
+}
+
+@Composable
+private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val artists = remember(rows, settings.artistSort, settings.artistSortReverse, settings.artistSeparators) {
+        sortArtists(artistsOf(rows), settings.artistSort, settings.artistSortReverse)
+    }
+    val open = { a: ArtistInfo -> vm.open(Screen.Detail(ListKind.ARTIST, a.name, a.name.ifEmpty { "Unknown artist" })) }
+    Column {
+        SortHeader("${artists.size} artists", ArtistSort.entries, settings.artistSort, settings.artistSortReverse, { it.label() },
+            { o, r -> vm.updateSettings { it.copy(artistSort = o, artistSortReverse = r) } }) {
+            ViewToggle(settings.artistsAsGrid) { g -> vm.updateSettings { it.copy(artistsAsGrid = g) } }
+        }
+        if (settings.artistsAsGrid) LazyVerticalGrid(
+            GridCells.Adaptive(minSize = 108.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 144.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(artists, key = { it.name }) { a ->
+                Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { open(a) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    InitialsAvatar(a.name.ifEmpty { "?" }, size = null)
+                    Text(a.name.ifEmpty { "Unknown artist" }, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${a.songs} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+            items(artists, key = { it.name }) { a ->
+                Row(Modifier.fillMaxWidth().clickable { open(a) }.padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    InitialsAvatar(a.name.ifEmpty { "?" })
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(a.name.ifEmpty { "Unknown artist" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${a.songs} songs · ${a.albums} albums · ${"%.0f".format(a.share * 100)}% of plays", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                            Box(Modifier.fillMaxWidth(a.share.coerceIn(0f, 1f)).height(3.dp).background(MaterialTheme.colorScheme.primary))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupPage(vm: MainViewModel, rows: List<TrackRow>, kind: ListKind, noun: String, keysOf: (TrackRow) -> List<String>) {
+    val st by vm.settings.collectAsStateWithLifecycle()
+    val groups = remember(rows, st.genreSort, st.genreSortReverse) {
+        val g = rows.flatMap { r -> keysOf(r).map { it to r } }.groupBy({ it.first }, { it.second })
+            .map { (k, l) -> Triple(k, l, l.sumOf { it.playsTotal ?: 0 }) }
+        val sorted = when (st.genreSort) {
+            GroupSort.NAME -> g.sortedBy { MainViewModel.sortKey(it.first) }
+            GroupSort.SONGS -> g.sortedByDescending { it.second.size }
+            GroupSort.PLAYS -> g.sortedByDescending { it.third }
+        }
+        if (st.genreSortReverse) sorted.reversed() else sorted
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+        item { SortHeader("${groups.size} $noun", GroupSort.entries, st.genreSort, st.genreSortReverse, { it.label() },
+            { o, r -> vm.updateSettings { it.copy(genreSort = o, genreSortReverse = r) } }) }
+        items(groups, key = { it.first }) { (name, l, _) ->
+            Row(Modifier.fillMaxWidth().clickable { vm.open(Screen.Detail(kind, name, name.ifEmpty { "Unknown" })) }
+                .padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (kind == ListKind.ALBUM_ARTIST) InitialsAvatar(name.ifEmpty { "?" }, size = 46.dp) else Artwork(l.first().track.artUri(), size = 46.dp)
+                Column(Modifier.padding(start = 10.dp)) {
+                    Text(name.ifEmpty { "Unknown" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${l.size} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+private fun commonFolder(folders: List<String>): String {
+    if (folders.isEmpty()) return ""
+    var prefix = folders.first().split('/')
+    folders.forEach { f -> val s = f.split('/'); var i = 0; while (i < prefix.size && i < s.size && prefix[i] == s[i]) i++; prefix = prefix.take(i) }
+    return prefix.joinToString("/")
+}
+
+@Composable
+private fun FoldersPage(vm: MainViewModel, rows: List<TrackRow>) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val folders = remember(rows) { rows.map { it.track.folder }.distinct() }
+    if (!settings.foldersAsTree) {
+        val counts = remember(rows) { rows.groupingBy { it.track.folder }.eachCount() }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+            item {
+                SortHeader("${folders.size} folders", GroupSort.entries, settings.folderSort, settings.folderSortReverse, { it.label() },
+                    { o, r -> vm.updateSettings { it.copy(folderSort = o, folderSortReverse = r) } }) {
+                    TextButton({ vm.updateSettings { it.copy(foldersAsTree = true) } }) { Text("Tree view") }
+                }
+            }
+            val plays = rows.groupBy { it.track.folder }.mapValues { e -> e.value.sumOf { it.playsTotal ?: 0 } }
+            val ordered = when (settings.folderSort) {
+                GroupSort.NAME -> folders.sortedBy { it.substringAfterLast('/').lowercase() }
+                GroupSort.SONGS -> folders.sortedByDescending { counts[it] ?: 0 }
+                GroupSort.PLAYS -> folders.sortedByDescending { plays[it] ?: 0 }
+            }.let { if (settings.folderSortReverse) it.reversed() else it }
+            items(ordered) { f ->
+                FolderRow(f.substringAfterLast('/'), "${counts[f]} songs · ${f.substringBeforeLast('/')}") {
+                    vm.open(Screen.Detail(ListKind.FOLDER, f, f.substringAfterLast('/')))
+                }
+            }
+        }
+        return
+    }
+    val root = remember(folders) { commonFolder(folders) }
+    var path by rememberSaveable { mutableStateOf<String?>(null) }
+    val cur = path ?: root
+    val children = remember(folders, cur) {
+        folders.filter { it.startsWith("$cur/") }.map { it.removePrefix("$cur/").substringBefore('/') }.distinct().sortedBy { it.lowercase() }
+    }
+    val here = remember(rows, cur) { rows.filter { it.track.folder == cur }.sortedBy { it.track.path.substringAfterLast('/').lowercase() } }
+    TrackList(vm, here, cur.substringAfterLast('/').ifEmpty { "Folder" }, Modifier.fillMaxSize(),
+        subtitle = { it.track.path.substringAfterLast('/') }) {
+        item {
+            SectionLabel(cur.removePrefix(root).ifEmpty { "/" }.let { if (it.startsWith("/")) it else "/$it" }) {
+                TextButton({ vm.updateSettings { it.copy(foldersAsTree = false) } }) { Text("Flat view") }
+            }
+        }
+        if (cur != root) item { FolderRow("..", "Up", Icons.AutoMirrored.Rounded.ArrowBack) { path = cur.substringBeforeLast('/').takeIf { it.length >= root.length } } }
+        items(children) { c ->
+            val full = "$cur/$c"
+            val n = rows.count { it.track.folder == full || it.track.folder.startsWith("$full/") }
+            FolderRow(c, "$n songs") { path = full }
+        }
+        if (here.isNotEmpty() && children.isNotEmpty()) item { SectionLabel("${here.size} songs here") }
+    }
+}
+
+@Composable
+private fun FolderRow(name: String, sub: String, icon: ImageVector = Icons.Rounded.Folder, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(46.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        }
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun PlaylistsPage(vm: MainViewModel) {
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val counts by vm.playlistCounts.collectAsStateWithLifecycle()
+    var creating by remember { mutableStateOf(false) }
+    val auto = listOf(
+        Triple(ListKind.FAVOURITES, "Favourites", Icons.Rounded.Favorite),
+        Triple(ListKind.MOST_PLAYED, "Most played", Icons.AutoMirrored.Rounded.TrendingUp),
+        Triple(ListKind.RECENTLY_PLAYED, "Recently played", Icons.Rounded.History),
+        Triple(ListKind.RECENTLY_ADDED, "Recently added", Icons.Rounded.NewReleases),
+        Triple(ListKind.NEVER_PLAYED, "Never played", Icons.Rounded.VisibilityOff),
+    )
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+        item { SectionLabel("Automatic") }
+        items(auto) { (k, name, icon) -> FolderRow(name, "Updates by itself", icon) { vm.open(Screen.Detail(k, "", name)) } }
+        item { SectionLabel("Your playlists") { TextButton({ creating = true }) { Icon(Icons.Rounded.Add, null); Text("New") } } }
+        items(playlists, key = { it.id }) { p ->
+            FolderRow(p.name, "${counts[p.id] ?: 0} songs", Icons.AutoMirrored.Rounded.PlaylistPlay) {
+                vm.open(Screen.Detail(ListKind.PLAYLIST, p.id.toString(), p.name))
+            }
+        }
+    }
+    if (creating) TextPrompt("New playlist", "", { creating = false }) { vm.createPlaylist(it, emptyList()) }
+}

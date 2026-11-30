@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Shir Player</string>
+    <string name="sc_shuffle">Shuffle all</string>
+    <string name="sc_favourites">Favourites</string>
+    <string name="sc_recent">Recently added</string>
+    <string name="sc_search">Search</string>
+    <string name="widget_small">Shir Player · small</string>
+    <string name="widget_large">Shir Player · large</string>
+</resources>

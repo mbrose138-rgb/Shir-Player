@@ -1,0 +1,32 @@
+package app.luma.music
+
+import android.app.Application
+import app.luma.music.backup.MusicoletImporter
+import app.luma.music.data.MediaScanner
+import app.luma.music.data.Repository
+import app.luma.music.data.SettingsRepository
+import app.luma.music.data.db.LumaDatabase
+import app.luma.music.playback.PlaybackEngine
+
+class AppContainer(app: Application) {
+    val db = LumaDatabase.build(app)
+    val settings = SettingsRepository(app)
+    val repo = Repository(db)
+    val scanner = MediaScanner(app, db)
+    val importer = MusicoletImporter(app, db)
+    val lyrics = app.luma.music.data.LyricsRepository(db)
+    val engine: PlaybackEngine by lazy { PlaybackEngine(app, repo, settings) }
+}
+
+class LumaApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        container.engine // build the player on the main thread now
+        app.luma.music.widget.ShirWidgets.start(this)
+        app.luma.music.work.AutoBackupWorker.ensureScheduled(this)
+    }
+}

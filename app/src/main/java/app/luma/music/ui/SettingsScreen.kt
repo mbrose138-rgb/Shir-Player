@@ -1,0 +1,580 @@
+package app.luma.music.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.MenuOpen
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.luma.music.BuildConfig
+import app.luma.music.data.AppSettings
+import app.luma.music.data.ArtShape
+import app.luma.music.data.AutoBackup
+import app.luma.music.data.ShuffleMode
+import app.luma.music.data.WidgetTheme
+import app.luma.music.data.AudioFiles
+import app.luma.music.data.ColorTheme
+import app.luma.music.data.ControlsUi
+import app.luma.music.data.FadeCurve
+import app.luma.music.data.FfRwButtons
+import app.luma.music.data.HeadsetAction
+import app.luma.music.data.NextPrevMode
+import app.luma.music.data.PlayerBackground
+import app.luma.music.data.QueueNameConflict
+import app.luma.music.data.ReplayGainMode
+import app.luma.music.data.StartTab
+import app.luma.music.data.TapAction
+import app.luma.music.data.ThemeMode
+import app.luma.music.policy.PlayCountMode
+import app.luma.music.ui.theme.themeSwatch
+
+// ------------------------------------------------------------------ preference model
+
+sealed interface Pref { val title: String }
+data class PHeader(override val title: String) : Pref
+data class PSwitch(override val title: String, val sub: String?, val value: Boolean, val enabled: Boolean = true, val set: (Boolean) -> Unit) : Pref
+data class PChoice(override val title: String, val options: List<String>, val selected: Int, val descriptions: List<String?> = emptyList(), val enabled: Boolean = true, val set: (Int) -> Unit) : Pref
+data class PSlider(override val title: String, val valueText: (Float) -> String, val value: Float, val range: ClosedFloatingPointRange<Float>, val steps: Int = 0, val enabled: Boolean = true, val set: (Float) -> Unit) : Pref
+data class PAction(override val title: String, val sub: String?, val run: () -> Unit) : Pref
+data class PNav(override val title: String, val sub: String?, val page: String) : Pref
+data class PCustom(override val title: String, val content: @Composable () -> Unit) : Pref
+
+private fun secs(ms: Long) = when { ms == 0L -> "Off"; ms % 60_000L == 0L -> "${ms / 60_000} min"; else -> "${ms / 1000} s" }
+
+private inline fun <reified E : Enum<E>> choice(title: String, value: E, crossinline label: (E) -> String, noinline desc: ((E) -> String?)? = null,
+                                                enabled: Boolean = true, crossinline set: (E) -> Unit): PChoice {
+    val all = enumValues<E>().toList()
+    return PChoice(title, all.map { label(it) }, all.indexOf(value), desc?.let { d -> all.map(d) } ?: emptyList(), enabled) { set(all[it]) }
+}
+
+private fun msChoice(title: String, value: Long, options: List<Long>, fmt: (Long) -> String = ::secs, enabled: Boolean = true, set: (Long) -> Unit) =
+    PChoice(title, options.map(fmt), options.indexOf(value), enabled = enabled) { set(options[it]) }
+
+data class SettingsPageDef(val id: String, val title: String, val summary: String, val icon: ImageVector, val items: List<Pref>)
+
+/** Activity-result launchers the settings pages need. */
+class Launchers(
+    val backup: () -> Unit, val restore: () -> Unit, val songsCsv: () -> Unit, val artistsCsv: () -> Unit,
+    val importM3u: () -> Unit, val exportM3u: () -> Unit, val pickExportFolder: () -> Unit, val pickBackupFolder: () -> Unit,
+)
+
+@Composable
+private fun rememberLaunchers(vm: MainViewModel): Launchers {
+    val ctx = LocalContext.current
+    val backup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u: Uri? -> u?.let { vm.backupTo(it) } }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? -> u?.let { vm.restoreFrom(it) } }
+    val songs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { u: Uri? -> u?.let { vm.exportCsv(it) } }
+    val artists = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { u: Uri? -> u?.let { vm.exportArtistsCsv(it) } }
+    val m3uIn = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u: Uri? -> u?.let { vm.importPlaylistM3u(it) } }
+    var exportId by remember { mutableLongStateOf(0L) }
+    val m3uOut = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { u: Uri? -> u?.let { vm.exportPlaylistM3u(exportId, it) } }
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u: Uri? ->
+        u?.let {
+            runCatching { ctx.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            vm.updateSettings { s -> s.copy(autoExportFolderUri = it.toString(), autoExportCsv = true) }
+            vm.scheduleAutoExport(true)
+        }
+    }
+    val backupFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u: Uri? ->
+        u?.let {
+            runCatching { ctx.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            vm.updateSettings { s -> s.copy(autoBackupFolderUri = it.toString(), autoBackup = if (s.autoBackup == AutoBackup.OFF) AutoBackup.WEEKLY else s.autoBackup) }
+            vm.scheduleAutoBackup(null)
+        }
+    }
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    var choosing by remember { mutableStateOf(false) }
+    // A dialog (not the choice page) so the file launcher above stays registered while choosing.
+    if (choosing) androidx.compose.material3.AlertDialog(onDismissRequest = { choosing = false }, title = { Text("Export which playlist?") }, text = {
+        LazyColumn { items(playlists) { p -> Text(p.name, Modifier.fillMaxWidth().clickable { choosing = false; exportId = p.id; m3uOut.launch(p.name + ".m3u8") }.padding(vertical = 12.dp)) } }
+    }, confirmButton = { TextButton({ choosing = false }) { Text("Cancel") } })
+    return Launchers(
+        backup = { backup.launch("shir-player-backup-${java.time.LocalDate.now()}.zip") },
+        restore = { restore.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+        songsCsv = { songs.launch("most-played-songs.csv") },
+        artistsCsv = { artists.launch("most-played-artists.csv") },
+        importM3u = { m3uIn.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl", "*/*")) },
+        exportM3u = { if (playlists.isEmpty()) vm.message = "No playlists yet" else choosing = true },
+        pickExportFolder = { folder.launch(null) },
+        pickBackupFolder = { backupFolder.launch(null) },
+    )
+}
+
+private fun headsetLabel(a: HeadsetAction) = when (a) {
+    HeadsetAction.NONE -> "Nothing"; HeadsetAction.PLAY_PAUSE -> "Play/pause"; HeadsetAction.NEXT -> "Next song"; HeadsetAction.PREVIOUS -> "Previous song"
+    HeadsetAction.FORWARD -> "Fast-forward"; HeadsetAction.REWIND -> "Rewind"
+}
+
+/** All settings, grouped into pages. Shared by the pages and by settings search. */
+@Composable
+private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): List<SettingsPageDef> {
+    val u: ((AppSettings) -> AppSettings) -> Unit = { f -> vm.updateSettings(f) }
+    val ctx = LocalContext.current
+    val devices by vm.devices.collectAsStateWithLifecycle()
+    val longOpts = listOf(5, 10, 20, 30, 60)
+    return listOf(
+        SettingsPageDef("appearance", "Appearance", "Theme, colours, player look", Icons.Rounded.Palette, listOf(
+            choice("Theme", s.theme, { when (it) { ThemeMode.SYSTEM -> "Follow system"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.BLACK -> "Black (AMOLED)"; ThemeMode.BY_TIME -> "Day / night by time" } }) { v -> u { it.copy(theme = v) } },
+            PCustom("Colour theme") { ColorThemePicker(s.colorTheme) { v -> u { it.copy(colorTheme = v) } } },
+            choice("Now Playing background", s.playerBackground, { when (it) { PlayerBackground.ARTWORK_COLOUR -> "Colour from artwork"; PlayerBackground.BLURRED_ARTWORK -> "Blurred artwork"; PlayerBackground.PLAIN -> "Plain" } }) { v -> u { it.copy(playerBackground = v) } },
+            PSlider("Blur strength", { "${it.toInt()} dp" }, s.playerBlurDp.toFloat(), 5f..100f, enabled = s.playerBackground == PlayerBackground.BLURRED_ARTWORK) { v -> u { it.copy(playerBlurDp = v.toInt()) } },
+            PSlider("Background dimming", { "${(it * 100).toInt()}%" }, s.playerBlurDim, 0f..0.9f, enabled = s.playerBackground == PlayerBackground.BLURRED_ARTWORK) { v -> u { it.copy(playerBlurDim = v) } },
+            PSwitch("Colour the player from artwork", "Buttons and text follow the album art", s.artworkTintedPlayer) { v -> u { it.copy(artworkTintedPlayer = v) } },
+            PChoice("Progress bar", listOf("Squiggly", "Straight"), if (s.wavySeekBar) 0 else 1) { i -> u { it.copy(wavySeekBar = i == 0) } },
+            choice("Artwork shape in player", s.playerArtShape, { when (it) { ArtShape.ROUNDED -> "Rounded"; ArtShape.SQUARE -> "Square"; ArtShape.CIRCLE -> "Circle" } }) { v -> u { it.copy(playerArtShape = v) } },
+            PSwitch("Show artwork in lists", null, s.showArtworkInLists) { v -> u { it.copy(showArtworkInLists = v) } },
+            PSwitch("Compact lists", "Smaller rows fit more songs on screen", s.compactRows) { v -> u { it.copy(compactRows = v) } },
+            PSwitch("Keep screen on in player", null, s.keepScreenOnInPlayer) { v -> u { it.copy(keepScreenOnInPlayer = v) } },
+            PSwitch("Volume slider in player", null, s.nowPlayingVolumeSlider) { v -> u { it.copy(nowPlayingVolumeSlider = v) } },
+            PChoice("Album grid columns", listOf("Automatic", "2", "3", "4"), listOf(0, 2, 3, 4).indexOf(s.albumGridColumns).coerceAtLeast(0)) { i ->
+                u { it.copy(albumGridColumns = listOf(0, 2, 3, 4)[i]) } },
+            PSwitch("Back button returns to the previous tab", "Off: Back from Library or Playing goes straight to Home", s.backReturnsToPreviousTab) { v -> u { it.copy(backReturnsToPreviousTab = v) } },
+            PSwitch("Confirm before exiting", "Press Back twice to leave the app", s.confirmExit) { v -> u { it.copy(confirmExit = v) } },
+            choice("Open the app on", s.startTab, { when (it) { StartTab.HOME -> "Home"; StartTab.PLAYING -> "Playing"; StartTab.LIBRARY -> "Library"; StartTab.LAST_USED -> "Last used tab" } }) { v -> u { it.copy(startTab = v) } },
+            PHeader("Home"),
+            PSwitch("Listening stats", null, s.showHomeStats) { v -> u { it.copy(showHomeStats = v) } },
+            PSwitch("Smart Mix", null, s.showHomeSmartMix) { v -> u { it.copy(showHomeSmartMix = v) } },
+            PSwitch("Transitions", null, s.showHomeTransitions) { v -> u { it.copy(showHomeTransitions = v) } },
+            PNav("Library tabs", "Show or hide tabs", "tabs"),
+        )),
+        SettingsPageDef("library", "Library and scanning", "Folders, artists, sorting", Icons.Rounded.LibraryMusic, listOf(
+            PAction(if (vm.scanning) "Scanning…" else "Rescan music now", vm.lastScan?.let { "Last scan: ${it.found} songs, ${it.added} new, ${it.removed} gone" }) { vm.rescan() },
+            PSwitch("Rescan when the app opens", "Picks up new and removed files", s.rescanOnLaunch) { v -> u { it.copy(rescanOnLaunch = v) } },
+            msChoice("Ignore files shorter than", s.minScanDurationSec * 1000L, listOf(0L, 5_000L, 10_000L, 30_000L, 60_000L, 120_000L)) { v -> u { it.copy(minScanDurationSec = (v / 1000).toInt()) } },
+            PSwitch("Include non-music audio", "Recordings, audiobooks, podcasts, ringtones", s.includeNonMusicAudio) { v -> u { it.copy(includeNonMusicAudio = v) } },
+            PNav("Excluded folders", if (s.excludedFolders.isEmpty()) "None" else "${s.excludedFolders.size} folders", "excluded"),
+            PNav("Hidden songs", "Songs you hid from the library", "hidden"),
+            PCustom("Artist separators") { ArtistSeparators(s.artistSeparators) { v -> u { it.copy(artistSeparators = v) } } },
+            PSwitch("Group albums by album artist", "Off: albums with the same name merge", s.groupAlbumsByAlbumArtist) { v -> u { it.copy(groupAlbumsByAlbumArtist = v) } },
+            PSwitch("Ignore \"The\", \"A\", \"An\" when sorting", null, s.ignoreArticlesInSort) { v -> u { it.copy(ignoreArticlesInSort = v) } },
+            PSwitch("Use file name as title", "Applied on the next scan", s.titleFromFileName) { v -> u { it.copy(titleFromFileName = v) } },
+            PSwitch("Hide website clutter in tags", "Removes things like \"www.site.com\" and \"[Free download]\" from titles, artists and albums", s.hideTagClutter) { v -> u { it.copy(hideTagClutter = v) } },
+            PChoice("\"Recently added\" covers", listOf(7, 14, 30, 60, 90, 365).map { "Last $it days" }, listOf(7, 14, 30, 60, 90, 365).indexOf(s.recentlyAddedDays)) { i -> u { it.copy(recentlyAddedDays = listOf(7, 14, 30, 60, 90, 365)[i]) } },
+            PChoice("\"Recently played\" covers", listOf(1, 3, 7, 14, 30, 90).map { if (it == 1) "Today" else "Last $it days" }, listOf(1, 3, 7, 14, 30, 90).indexOf(s.recentlyPlayedDays)) { i -> u { it.copy(recentlyPlayedDays = listOf(1, 3, 7, 14, 30, 90)[i]) } },
+            PAction("Force full rescan", "Re-reads every file's tags, not just new ones") { vm.rescan(force = true) },
+            PAction("All files access", if (AudioFiles.hasFullAccess(ctx)) "Allowed: tag editing, rename, copy, move, .lrc files" else "Needed for tag editing, rename, copy, move and .lrc files") {
+                ctx.startActivity(AudioFiles.fullAccessIntent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            },
+        )),
+        SettingsPageDef("playback", "Playback", "Buttons, speed, focus, headphones", Icons.Rounded.PlayCircle, listOf(
+            choice("Tapping a song", s.tapAction, { when (it) { TapAction.PLAY_ALL_FROM_HERE -> "Play the list from that song"; TapAction.PLAY_ONLY_THIS -> "Play only that song"; TapAction.PLAY_NEXT -> "Play it next"; TapAction.ADD_TO_QUEUE -> "Add it to the queue" } }) { v -> u { it.copy(tapAction = v) } },
+            msChoice("Previous button restarts the song after", s.previousRestartsAfterMs, listOf(0L, 2_000L, 3_000L, 5_000L, 10_000L)) { v -> u { it.copy(previousRestartsAfterMs = v) } },
+            choice("Next and previous buttons", s.nextPrevMode, { when (it) { NextPrevMode.SKIP -> "Skip songs"; NextPrevMode.SEEK_FROM_MEDIA_BUTTONS -> "Fast-forward/rewind from headphones and car"; NextPrevMode.SEEK_ALWAYS -> "Always fast-forward/rewind" } }) { v -> u { it.copy(nextPrevMode = v) } },
+            msChoice("Fast-forward step", s.seekForwardMs, listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 300_000L)) { v -> u { it.copy(seekForwardMs = v) } },
+            msChoice("Rewind step", s.seekBackMs, listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 300_000L)) { v -> u { it.copy(seekBackMs = v) } },
+            choice("Fast-forward/rewind buttons in player", s.ffRwButtons, { when (it) { FfRwButtons.NEVER -> "Never"; FfRwButtons.ALWAYS -> "Always"; FfRwButtons.LONG_AUDIO_ONLY -> "Only for long audio" } }) { v -> u { it.copy(ffRwButtons = v) } },
+            PChoice("Long audio means longer than", longOpts.map { "$it min" }, longOpts.indexOf(s.longAudioMinutes), enabled = s.ffRwButtons == FfRwButtons.LONG_AUDIO_ONLY) { i -> u { it.copy(longAudioMinutes = longOpts[i]) } },
+            choice("Repeat button", s.repeatUi, { if (it == ControlsUi.SIMPLE) "Simple: tap to cycle" else "Advanced: tap for all options" }) { v -> u { it.copy(repeatUi = v) } },
+            choice("Speed control", s.speedUi, { if (it == ControlsUi.SIMPLE) "Simple: presets" else "Advanced: exact speed and pitch" }) { v -> u { it.copy(speedUi = v) } },
+            PSwitch("Skip silence", null, s.skipSilence) { v -> u { it.copy(skipSilence = v) } },
+            PSwitch("Fade on play and pause", "A short fade instead of an abrupt stop/start", s.fadeOnPlayPause) { v -> u { it.copy(fadeOnPlayPause = v) } },
+            PSwitch("Pause after each song", "Handy for practice, language lessons or quizzes", s.pauseAfterEachSong) { v -> u { it.copy(pauseAfterEachSong = v) } },
+            PHeader("Shuffle"),
+            choice("Shuffle by", s.shuffleMode, { when (it) { ShuffleMode.SONGS -> "Songs"; ShuffleMode.ALBUMS -> "Albums (songs stay in order)"; ShuffleMode.ARTISTS -> "Artists (songs grouped)"; ShuffleMode.FOLDERS -> "Folders (songs stay in order)" } }) { v -> u { it.copy(shuffleMode = v) } },
+            PSwitch("Shuffle only songs below the current one", "Songs already played keep their place", s.shuffleOnlyBelowCurrent) { v -> u { it.copy(shuffleOnlyBelowCurrent = v) } },
+            PHeader("Volume"),
+            PSwitch("Pause when the volume is muted", null, s.pauseWhenMuted) { v -> u { it.copy(pauseWhenMuted = v) } },
+            PSwitch("Resume when unmuted", "Only if it was paused by muting", s.resumeWhenUnmuted, s.pauseWhenMuted) { v -> u { it.copy(resumeWhenUnmuted = v) } },
+            PSwitch("Warn instead of playing at zero volume", null, s.preventPlayAtZeroVolume) { v -> u { it.copy(preventPlayAtZeroVolume = v) } },
+            PHeader("Other"),
+            PSwitch("Start playing when the app opens", null, s.playOnLaunch) { v -> u { it.copy(playOnLaunch = v) } },
+            PSwitch("Stop when the app is swiped away", null, s.stopOnTaskRemoved) { v -> u { it.copy(stopOnTaskRemoved = v) } },
+            PSwitch("Pause for other apps' audio", "Calls, navigation, other players", s.handleAudioFocus) { v -> u { it.copy(handleAudioFocus = v) } },
+            PSwitch("Pause when headphones are unplugged", null, s.pauseOnNoisy) { v -> u { it.copy(pauseOnNoisy = v) } },
+            PSwitch("Play when headphones connect", "Wired or Bluetooth", s.resumeOnHeadsetConnect) { v -> u { it.copy(resumeOnHeadsetConnect = v) } },
+        )),
+        SettingsPageDef("notification", "Notification and widgets", "Extra buttons, widget look", Icons.Rounded.Widgets, listOf(
+            PSwitch("Favourite button", "In the notification, lock screen and car", s.notifFavouriteButton) { v -> u { it.copy(notifFavouriteButton = v) } },
+            PSwitch("Rewind and fast-forward buttons", "In the notification and lock screen", s.notifSeekButtons) { v -> u { it.copy(notifSeekButtons = v) } },
+            PSwitch("Share artwork with the system", "Lock screen, notification, car and smartwatch show album art", s.shareArtworkWithSystem) { v -> u { it.copy(shareArtworkWithSystem = v) } },
+            PHeader("Home-screen widgets"),
+            choice("Widget theme", s.widgetTheme, { when (it) { WidgetTheme.SYSTEM -> "Follow system"; WidgetTheme.LIGHT -> "Light"; WidgetTheme.DARK -> "Dark"; WidgetTheme.ARTWORK_COLOUR -> "Colour from artwork" } }) { v -> u { it.copy(widgetTheme = v) } },
+            PSlider("Widget background", { "${it.toInt()}% opaque" }, s.widgetOpacity.toFloat(), 0f..100f, 19) { v -> u { it.copy(widgetOpacity = v.toInt()) } },
+            PSwitch("Show artwork in widgets", null, s.widgetShowArtwork) { v -> u { it.copy(widgetShowArtwork = v) } },
+            PCustom("Widget help") {
+                Text("Long-press your home screen, choose Widgets, then Shir Player. There's a 4×1 and a resizable 4×2.",
+                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
+        )),
+        SettingsPageDef("queues", "Queues", "Multiple queues, shuffle, duplicates", Icons.AutoMirrored.Rounded.QueueMusic, listOf(
+            PSwitch("A new queue for each folder, album, artist or playlist", "Off: playing a list replaces the current queue", s.newQueuePerSource) { v -> u { it.copy(newQueuePerSource = v) } },
+            choice("When a queue with that name already exists", s.queueNameConflict, { when (it) { QueueNameConflict.ASK -> "Ask every time"; QueueNameConflict.REPLACE -> "Replace its songs"; QueueNameConflict.MERGE -> "Merge: add missing songs"; QueueNameConflict.NEW_QUEUE -> "Make another queue" } }, enabled = s.newQueuePerSource) { v -> u { it.copy(queueNameConflict = v) } },
+            PSlider("Queues to keep", { "${it.toInt()} newest" }, s.maxQueues.toFloat(), 1f..30f, 28) { v -> u { it.copy(maxQueues = v.toInt()) } },
+            PSwitch("Continue other queues from where they left off", "When switching to the next or previous queue", s.resumeQueueFromLastPosition) { v -> u { it.copy(resumeQueueFromLastPosition = v) } },
+            PSwitch("Reshuffle a queue when it ends", "Shuffled queues only, with Repeat queue on", s.reshuffleOnQueueEnd) { v -> u { it.copy(reshuffleOnQueueEnd = v) } },
+            PSwitch("Allow the same song twice in a queue", null, s.allowDuplicatesInQueue) { v -> u { it.copy(allowDuplicatesInQueue = v) } },
+        )),
+        SettingsPageDef("resume", "Resume and play count", "Song positions, what counts as a play", Icons.Rounded.History, listOf(
+            PHeader("Resume position"),
+            PSwitch("Remember position in each song", "Long songs, audiobooks and podcasts continue where you left off", s.resume.enabled) { v -> u { it.copy(resume = it.resume.copy(enabled = v)) } },
+            msChoice("Only for songs longer than", s.resume.minTrackDurationMs, listOf(0L, 60_000L, 180_000L, 300_000L, 600_000L, 900_000L, 1_200_000L, 1_800_000L, 3_600_000L), enabled = s.resume.enabled) { v -> u { it.copy(resume = it.resume.copy(minTrackDurationMs = v)) } },
+            PSwitch("Resume without asking", "Off: ask \"Resume from 12:34?\" when the song starts", s.resume.resumeWithoutAsking, s.resume.enabled) { v -> u { it.copy(resume = it.resume.copy(resumeWithoutAsking = v)) } },
+            msChoice("Save position every", s.resume.checkpointIntervalMs, listOf(1_000L, 2_000L, 5_000L, 10_000L, 30_000L), enabled = s.resume.enabled) { v -> u { it.copy(resume = it.resume.copy(checkpointIntervalMs = v)) } },
+            msChoice("Forget position this close to the end", s.resume.nearEndClearMs, listOf(0L, 5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 120_000L), enabled = s.resume.enabled) { v -> u { it.copy(resume = it.resume.copy(nearEndClearMs = v)) } },
+            PHeader("Play count"),
+            choice("A play counts after", s.playCount.mode, { when (it) { PlayCountMode.PERCENT -> "A share of the song"; PlayCountMode.FIXED_TIME -> "A fixed listening time"; PlayCountMode.FULL_COMPLETION -> "The whole song" } },
+                { "Paused, buffering and skipped-over parts never count" }) { v -> u { it.copy(playCount = it.playCount.copy(mode = v)) } },
+            PSlider("Share of the song", { "${it.toInt()}%" }, s.playCount.percent.toFloat(), 1f..100f, enabled = s.playCount.mode == PlayCountMode.PERCENT) { v -> u { it.copy(playCount = it.playCount.copy(percent = v.toInt())) } },
+            msChoice("Listening time", s.playCount.fixedTimeMs, listOf(5_000L, 10_000L, 20_000L, 30_000L, 60_000L, 120_000L, 180_000L, 300_000L), enabled = s.playCount.mode == PlayCountMode.FIXED_TIME) { v -> u { it.copy(playCount = it.playCount.copy(fixedTimeMs = v)) } },
+        )),
+        SettingsPageDef("timers", "Transitions and sleep timer", "Fades between songs, sleep", Icons.Rounded.Timer, listOf(
+            PSwitch("Fade between songs", "Fade out, then fade in the next song", s.fadeEnabled) { v -> u { it.copy(fadeEnabled = v) } },
+            PSlider("Fade length", { "%.1f s".format(it) }, s.fadeMs / 1000f, 0.5f..10f, enabled = s.fadeEnabled) { v -> u { it.copy(fadeMs = (v * 1000).toLong()) } },
+            choice("Fade curve", s.fadeCurve, { if (it == FadeCurve.SMOOTH) "Smooth" else "Linear" }, enabled = s.fadeEnabled) { v -> u { it.copy(fadeCurve = v) } },
+            PHeader("Sleep timer"),
+            PSwitch("Fade out at the end", null, s.sleepFadeOut) { v -> u { it.copy(sleepFadeOut = v) } },
+            PSwitch("Let the last song finish", null, s.sleepFinishLastSong) { v -> u { it.copy(sleepFinishLastSong = v) } },
+        )),
+        SettingsPageDef("headset", "Headphones and Bluetooth", "Button clicks", Icons.Rounded.Headphones, listOf(
+            choice("Double click", s.headsetDoubleClick, ::headsetLabel) { v -> u { it.copy(headsetDoubleClick = v) } },
+            choice("Triple click", s.headsetTripleClick, ::headsetLabel) { v -> u { it.copy(headsetTripleClick = v) } },
+            msChoice("Time between clicks", s.headsetClickWindowMs, listOf(250L, 300L, 400L, 500L, 700L), { "$it ms" }) { v -> u { it.copy(headsetClickWindowMs = v) } },
+        )),
+        SettingsPageDef("audio", "Audio", "Equaliser, ReplayGain", Icons.Rounded.Equalizer, listOf(
+            PAction("Equaliser", (if (s.eqEngine == app.luma.music.data.EqEngine.LUMA) "Built-in, ${s.eqBands} bands" else "Phone's own") + " · profile for the device you're listening on") { vm.open(Screen.Equalizer) },
+            PSwitch("Separate equaliser for each device", "Speaker, wired and each Bluetooth device", s.eqPerDevice) { v -> u { it.copy(eqPerDevice = v) } },
+            PCustom("Remembered devices") {
+                Text("Remembered devices: " + devices.filter { !it.name.startsWith("__") }.joinToString { it.name }.ifEmpty { "none yet" },
+                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
+            PHeader("ReplayGain"),
+            choice("ReplayGain", s.replayGain, { when (it) { ReplayGainMode.OFF -> "Off"; ReplayGainMode.TRACK -> "Track gain"; ReplayGainMode.ALBUM -> "Album gain" } }) { v -> u { it.copy(replayGain = v) } },
+            PSlider("Pre-amp", { "%+.1f dB".format(it) }, s.replayGainPreampDb, -15f..15f, enabled = s.replayGain != ReplayGainMode.OFF) { v -> u { it.copy(replayGainPreampDb = v) } },
+            PSwitch("Prevent clipping", "Never boost beyond the song's peak", s.replayGainPreventClipping, s.replayGain != ReplayGainMode.OFF) { v -> u { it.copy(replayGainPreventClipping = v) } },
+            PAction(vm.rgProgress?.let { "Calculating… $it" } ?: "Calculate ReplayGain for songs without it", "Analyses each song's loudness on this phone; can take a while") { vm.calculateReplayGain() },
+        )),
+        SettingsPageDef("lyrics", "Lyrics", "Text size, scrolling", Icons.Rounded.Lyrics, listOf(
+            PSlider("Text size", { "${it.toInt()} sp" }, s.lyricsTextSizeSp.toFloat(), 12f..32f, 19) { v -> u { it.copy(lyricsTextSizeSp = v.toInt()) } },
+            PSwitch("Follow the song", "Synced lyrics scroll by themselves", s.lyricsAutoScroll) { v -> u { it.copy(lyricsAutoScroll = v) } },
+        )),
+        SettingsPageDef("menu", "Song menu", "Choose which options appear", Icons.AutoMirrored.Rounded.MenuOpen,
+            SONG_MENU_ITEMS.map { (id, label) ->
+                PSwitch(label, null, id !in s.hiddenSongMenuItems) { v -> u { it.copy(hiddenSongMenuItems = if (v) it.hiddenSongMenuItems - id else it.hiddenSongMenuItems + id) } }
+            }),
+        SettingsPageDef("playlists", "Playlists", "Import, export, duplicates", Icons.AutoMirrored.Rounded.PlaylistPlay, listOf(
+            PSwitch("Skip songs already in the playlist", null, s.skipDuplicatesInPlaylists) { v -> u { it.copy(skipDuplicatesInPlaylists = v) } },
+            PAction("Import a playlist (.m3u)", null) { launch.importM3u() },
+            PAction("Export a playlist (.m3u8)", "Choose the playlist on the next page") { launch.exportM3u() },
+        )),
+        SettingsPageDef("stats", "Statistics", "Export, share, reset", Icons.Rounded.BarChart, listOf(
+            PAction("Export most played songs (CSV)", null) { launch.songsCsv() },
+            PAction("Export most played artists (CSV)", null) { launch.artistsCsv() },
+            PSwitch("Export CSV automatically", if (s.autoExportFolderUri.isEmpty()) "Choose a folder; files are written at the end of each week, month and year" else "Into the chosen folder at the end of each week, month and year",
+                s.autoExportCsv) { v -> if (v && s.autoExportFolderUri.isEmpty()) launch.pickExportFolder() else { u { it.copy(autoExportCsv = v) }; vm.scheduleAutoExport(v) } },
+            PAction("Change export folder", s.autoExportFolderUri.ifEmpty { "Not set" }) { launch.pickExportFolder() },
+            PAction("Clear listening history", "Removes daily listening times; play counts stay") { vm.confirm("Clear listening history?") { vm.clearHistory() } },
+            PAction("Reset all play counts", "Can't be undone") { vm.confirm("Reset every play count?") { vm.resetAllCounts() } },
+        )),
+        SettingsPageDef("backup", "Backup and restore", "Shir Player backup, Musicolet import", Icons.Rounded.Backup, listOf(
+            PAction("Back up now", "Settings, stats, history, playlists, queues, notes, lyrics, equaliser") { launch.backup() },
+            PAction("Restore from a backup", null) { launch.restore() },
+            PHeader("Automatic backup"),
+            choice("Back up automatically", s.autoBackup, { when (it) { AutoBackup.OFF -> "Off"; AutoBackup.DAILY -> "Every day"; AutoBackup.WEEKLY -> "Every week" } }) { v ->
+                if (v != AutoBackup.OFF && s.autoBackupFolderUri.isEmpty()) launch.pickBackupFolder() else { u { it.copy(autoBackup = v) }; vm.scheduleAutoBackup(v) } },
+            PAction("Automatic backup folder", s.autoBackupFolderUri.ifEmpty { "Not set · the newest 5 backups are kept" }) { launch.pickBackupFolder() },
+            PAction("Import from Musicolet", "Play counts, positions, queues, playlists, favourites, notes") { vm.open(Screen.Import) },
+        )),
+        SettingsPageDef("help", "Help and info", "Version ${BuildConfig.VERSION_NAME} · by Binny Rose", Icons.AutoMirrored.Rounded.HelpOutline, listOf(
+            PAction("Help and info", "What's new, our commitment, licences") { vm.open(Screen.Help) },
+        )),
+    )
+}
+
+// ------------------------------------------------------------------ screens
+
+/** Main settings: search + category list (Pixel style). */
+@Composable
+fun SettingsScreen(vm: MainViewModel) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val launch = rememberLaunchers(vm)
+    val pages = buildPages(vm, s, launch)
+    var query by rememberSaveable { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
+            Text("Settings", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.headlineSmall)
+        }
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true, shape = CircleShape,
+            placeholder = { Text("Search settings") }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
+        if (query.isBlank()) LazyColumn(Modifier.fillMaxSize().padding(top = 6.dp), contentPadding = ListBottomPadding) {
+            items(pages, key = { it.id }) { p ->
+                Row(Modifier.fillMaxWidth().clickable { if (p.id == "help") vm.open(Screen.Help) else vm.open(Screen.SettingsPage(p.id)) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                        Icon(p.icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+                    }
+                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                        Text(p.title, style = MaterialTheme.typography.bodyLarge)
+                        Text(p.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        } else {
+            val q = query.trim().lowercase()
+            val hits = pages.flatMap { p -> p.items.filter { it !is PHeader && it.title.lowercase().contains(q) }.map { p to it } }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+                if (hits.isEmpty()) item { Text("No settings match \"$query\"", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(hits.size) { i ->
+                    val (p, pref) = hits[i]
+                    Text(p.title, Modifier.padding(start = 20.dp, top = 10.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    PrefRow(vm, pref)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsPageScreen(vm: MainViewModel, id: String) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val launch = rememberLaunchers(vm)
+    val page = buildPages(vm, s, launch).firstOrNull { it.id == id }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
+            Text(page?.title ?: specialTitle(id), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        when {
+            page != null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) { items(page.items.size) { i -> PrefRow(vm, page.items[i]) } }
+            id == "tabs" -> TabsPage(vm, s)
+            id == "excluded" -> ExcludedFoldersPage(vm, s)
+            id == "hidden" -> HiddenSongsPage(vm)
+            else -> Text("Unknown page", Modifier.padding(20.dp))
+        }
+    }
+}
+
+private fun specialTitle(id: String) = when (id) { "tabs" -> "Library tabs"; "excluded" -> "Excluded folders"; "hidden" -> "Hidden songs"; else -> "Settings" }
+
+@Composable
+private fun PrefRow(vm: MainViewModel, p: Pref) {
+    val cs = MaterialTheme.colorScheme
+    when (p) {
+        is PHeader -> {
+            HorizontalDivider(Modifier.padding(top = 10.dp))
+            Text(p.title, Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = cs.primary)
+        }
+        is PSwitch -> Row(Modifier.fillMaxWidth().clickable(p.enabled) { p.set(!p.value) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(p.title, style = MaterialTheme.typography.bodyLarge, color = if (p.enabled) cs.onSurface else cs.onSurfaceVariant)
+                p.sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
+            }
+            Switch(p.value, p.set, enabled = p.enabled, modifier = Modifier.padding(start = 8.dp))
+        }
+        is PChoice -> Column(Modifier.fillMaxWidth().clickable(p.enabled) {
+            vm.pick(MainViewModel.ChoiceSpec(p.title, p.options, p.selected, p.descriptions) { p.set(it) })
+        }.padding(horizontal = 20.dp, vertical = 10.dp)) {
+            Text(p.title, style = MaterialTheme.typography.bodyLarge, color = if (p.enabled) cs.onSurface else cs.onSurfaceVariant)
+            Text(p.options.getOrNull(p.selected) ?: "", style = MaterialTheme.typography.bodySmall, color = if (p.enabled) cs.primary else cs.onSurfaceVariant)
+        }
+        is PSlider -> {
+            var v by remember(p.value) { mutableFloatStateOf(p.value) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+                Row {
+                    Text(p.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = if (p.enabled) cs.onSurface else cs.onSurfaceVariant)
+                    Text(p.valueText(v), style = MaterialTheme.typography.bodySmall, color = cs.primary)
+                }
+                Slider(v, { v = it }, valueRange = p.range, steps = p.steps, enabled = p.enabled, onValueChangeFinished = { p.set(v) })
+            }
+        }
+        is PAction -> Column(Modifier.fillMaxWidth().clickable { p.run() }.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Text(p.title, style = MaterialTheme.typography.bodyLarge)
+            p.sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+        is PNav -> Row(Modifier.fillMaxWidth().clickable { vm.open(Screen.SettingsPage(p.page)) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(p.title, style = MaterialTheme.typography.bodyLarge)
+                p.sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
+        }
+        is PCustom -> Column(Modifier.fillMaxWidth()) { p.content() }
+    }
+}
+
+/** Full-page single choice: every setting (or action) with several options opens this. */
+@Composable
+fun ChoiceScreen(vm: MainViewModel) {
+    val spec = vm.choice
+    if (spec == null) { Text("Nothing to choose", Modifier.padding(24.dp)); return }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
+            Text(spec.title, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+            itemsIndexed(spec.options) { i, o ->
+                val choose = { vm.back(); spec.onPick(i) }
+                Row(Modifier.fillMaxWidth().clickable(onClick = choose).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(i == spec.selected, onClick = choose)
+                    Column(Modifier.padding(start = 4.dp)) {
+                        Text(o, style = MaterialTheme.typography.bodyLarge)
+                        spec.descriptions.getOrNull(i)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorThemePicker(current: ColorTheme, set: (ColorTheme) -> Unit) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Text("Colour theme", style = MaterialTheme.typography.bodyLarge)
+        Text(current.label(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(ColorTheme.entries) { t ->
+                val (a, b) = themeSwatch(t)
+                Box(Modifier.size(42.dp).clip(CircleShape).border(if (t == current) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                    .clickable { set(t) }.background(Brush.linearGradient(0.5f to a, 0.5f to b)), contentAlignment = Alignment.Center) {
+                    if (t == current) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+fun ColorTheme.label() = when (this) {
+    ColorTheme.PIXEL -> "Pixel"; ColorTheme.SAND -> "Sand"; ColorTheme.ROSE -> "Rose"; ColorTheme.OCEAN -> "Ocean"; ColorTheme.LAVENDER -> "Lavender"
+    ColorTheme.MINT -> "Mint"; ColorTheme.EMBER -> "Ember"; ColorTheme.MONO -> "Mono"; ColorTheme.DYNAMIC -> "Wallpaper colours (Material You)"
+}
+
+@Composable
+private fun ArtistSeparators(current: String, set: (String) -> Unit) {
+    val opts = listOf(";", "/", ",", " & ", " feat. ", " ft. ", " x ", " and ")
+    val active = current.split('|').filter { it.isNotEmpty() }.toSet()
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Text("Artist separators", style = MaterialTheme.typography.bodyLarge)
+        Text("One artist tag is split into several artists at these", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(opts) { o ->
+                val on = o in active
+                Surface(onClick = { set((if (on) active - o else active + o).joinToString("|")) }, shape = CircleShape,
+                    color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) {
+                    Text("\"$o\"", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabsPage(vm: MainViewModel, s: AppSettings) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+        items(LIBRARY_PAGES) { tab ->
+            PrefRow(vm, PSwitch(tab, null, tab !in s.hiddenLibraryTabs) { v ->
+                vm.updateSettings { it.copy(hiddenLibraryTabs = if (v) it.hiddenLibraryTabs - tab else it.hiddenLibraryTabs + tab) }; vm.libraryPage = 0
+            })
+        }
+    }
+}
+
+@Composable
+private fun ExcludedFoldersPage(vm: MainViewModel, s: AppSettings) {
+    val rows by vm.library.collectAsStateWithLifecycle()
+    var text by remember { mutableStateOf("") }
+    val known = remember(rows) { rows.map { it.track.folder }.distinct().sorted() }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentPadding = ListBottomPadding) {
+        item {
+            Text("Songs in these folders (and below) are left out. Rescan afterwards.", Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("/storage/emulated/0/Recordings") }, singleLine = true)
+                TextButton({ if (text.isNotBlank()) { vm.updateSettings { it.copy(excludedFolders = it.excludedFolders + text.trim()) }; text = "" } }) { Text("Add") }
+            }
+        }
+        items(s.excludedFolders.toList()) { f ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(f, Modifier.weight(1f).padding(8.dp), style = MaterialTheme.typography.bodyMedium)
+                IconButton({ vm.updateSettings { it.copy(excludedFolders = it.excludedFolders - f) } }) { Icon(Icons.Rounded.Delete, "Remove") }
+            }
+        }
+        item { Text("Or tap a folder from your library to exclude it:", Modifier.padding(8.dp), style = MaterialTheme.typography.labelMedium) }
+        items(known.filter { it !in s.excludedFolders }) { f ->
+            Text(f, Modifier.fillMaxWidth().clickable { vm.updateSettings { it.copy(excludedFolders = it.excludedFolders + f) } }.padding(8.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun HiddenSongsPage(vm: MainViewModel) {
+    val hidden by vm.hiddenSongs.collectAsStateWithLifecycle()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+        if (hidden.isEmpty()) item { Text("No hidden songs", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        else item { TextButton({ vm.unhide(hidden.map { it.key }) }, Modifier.padding(horizontal = 12.dp)) { Text("Show all ${hidden.size} again") } }
+        items(hidden, key = { it.key }) { t ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton({ vm.unhide(listOf(t.key)) }) { Text("Show") }
+            }
+        }
+    }
+}
