@@ -64,6 +64,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import app.luma.music.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -100,24 +102,32 @@ fun LibraryScreen(vm: MainViewModel) {
     LaunchedEffect(vm.libraryPage) { if (vm.libraryPage in pages.indices && pager.currentPage != vm.libraryPage) pager.animateScrollToPage(vm.libraryPage) }
     LaunchedEffect(pager.currentPage) {
         if (vm.libraryPage != pager.currentPage) { vm.libraryPage = pager.currentPage; vm.selection.clear() }
-        chipRow.animateScrollToItem((pager.currentPage + 2 - 1).coerceAtLeast(0))
+        chipRow.animateScrollToItem((pager.currentPage - 1).coerceAtLeast(0))
     }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         if (vm.selection.isNotEmpty() && pages.getOrNull(pager.currentPage) == "Songs") SelectionBar(vm, rows)
         if (vm.scanning) PixelProgressBar(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-        LazyRow(Modifier.padding(top = 10.dp), state = chipRow, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            item(key = "search") { CircleIconButton(Icons.Rounded.Search, "Search") { vm.open(Screen.Search) } }
-            item(key = "settings") { CircleIconButton(Icons.Rounded.Settings, "Settings") { vm.open(Screen.Settings) } }
-            itemsIndexed(pages) { i, p ->
-                FilterChip(
-                    selected = pager.currentPage == i, onClick = { vm.libraryPage = i },
-                    label = { if (!settings.tabsAsIcons || pager.currentPage == i) Text(p) },
-                    leadingIcon = if (settings.tabsAsIcons) ({ Icon(tabIcon(p), p, Modifier.size(18.dp)) }) else null,
-                    shape = CircleShape,
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cs.primary, selectedLabelColor = cs.onPrimary),
-                    border = null,
-                )
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).clip(CircleShape).background(cs.primaryContainer), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_launcher_fg), "Shir Player", Modifier.size(30.dp), tint = androidx.compose.ui.graphics.Color.Unspecified)
             }
+            LazyRow(Modifier.weight(1f), state = chipRow, contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                itemsIndexed(pages) { i, p ->
+                    val sel = pager.currentPage == i
+                    if (settings.tabsAsIcons) {
+                        Box(Modifier.size(38.dp).clip(CircleShape).background(if (sel) cs.primary else cs.surfaceContainerHigh)
+                            .clickable { vm.libraryPage = i }, contentAlignment = Alignment.Center) {
+                            Icon(tabIcon(p), p, Modifier.size(19.dp), tint = if (sel) cs.onPrimary else cs.onSurface)
+                        }
+                    } else FilterChip(
+                        selected = sel, onClick = { vm.libraryPage = i }, label = { Text(p) }, shape = CircleShape,
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cs.primary, selectedLabelColor = cs.onPrimary), border = null,
+                    )
+                }
+            }
+            CircleIconButton(Icons.Rounded.Search, "Search") { vm.open(Screen.Search) }
+            Spacer(Modifier.size(6.dp))
+            CircleIconButton(Icons.Rounded.Settings, "Settings") { vm.open(Screen.Settings) }
         }
         androidx.compose.foundation.pager.HorizontalPager(pager,
             Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 8.dp)

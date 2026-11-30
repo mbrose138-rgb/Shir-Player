@@ -148,6 +148,7 @@ class PlaybackService : MediaLibraryService() {
             return MediaNotification(n.notificationId, b.build())
         }
         override fun handleCustomCommand(session: MediaSession, action: String, extras: Bundle): Boolean = base.handleCustomCommand(session, action, extras)
+        override fun getNotificationChannelInfo(): MediaNotification.Provider.NotificationChannelInfo = base.getNotificationChannelInfo()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
