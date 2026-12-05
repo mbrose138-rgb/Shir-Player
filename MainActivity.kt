@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(i: Intent?) {
         // Home button while Shir Player is the launcher
-        if (i?.action == Intent.ACTION_MAIN && i.hasCategory(Intent.CATEGORY_HOME)) { vm.goHome(); return }
+        if (i != null && i.action == Intent.ACTION_MAIN && i.hasCategory(Intent.CATEGORY_HOME)) { vm.goHome(); return }
         when (i?.action) {
             ACTION_PLAY_KEY -> i.getStringExtra("key")?.let { vm.playKey(it) }
             ACTION_OPEN -> i.getStringExtra("kind")?.let { kind -> vm.openShortcut(kind, i.getStringExtra("id").orEmpty()) }
