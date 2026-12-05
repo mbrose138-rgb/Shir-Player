@@ -94,6 +94,9 @@ class EqualizerController(private val context: Context, private val db: LumaData
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = onOutputChanged()
     }
 
+    /** Name of the headphones/speaker in use, as shown under Remembered devices. */
+    fun currentOutputName(): String = currentOutput().first
+
     private fun currentOutput(): Pair<String, Int> {
         val outs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
         val pick = outs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP } ?: outs.firstOrNull { it.type in HEADSET_TYPES }

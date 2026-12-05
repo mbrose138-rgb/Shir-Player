@@ -818,15 +818,22 @@ class PlaybackEngine(
         }
         eq.attach(player.audioSessionId) { settings.eqPerDevice }
         eq.onHeadsetConnected = { bt, wired ->
-            val wanted = (bt && settings.resumeOnBluetoothConnect) || (wired && (settings.resumeOnAuxConnect || settings.resumeOnHeadsetConnect))
-            val allowed = !settings.resumeOnlyIfPausedByDisconnect || pausedByDisconnect
-            if (wanted && allowed && player.mediaItemCount > 0 && !player.isPlaying) player.play()
+            val name = eq.currentOutputName()
+            if (settings.devicePlaylists.containsKey(name)) onDeviceConnected?.invoke(name)
+            else {
+                val wanted = (bt && settings.resumeOnBluetoothConnect) || (wired && (settings.resumeOnAuxConnect || settings.resumeOnHeadsetConnect))
+                val allowed = !settings.resumeOnlyIfPausedByDisconnect || pausedByDisconnect
+                if (wanted && allowed && player.mediaItemCount > 0 && !player.isPlaying) player.play()
+            }
             pausedByDisconnect = false
         }
         context.contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI, true, volumeObserver)
     }
 
     fun currentSettings(): AppSettings = settings
+
+    /** Set by the app: a device that has its own playlist just connected (its name). */
+    var onDeviceConnected: ((String) -> Unit)? = null
 
     fun trackFor(key: String): TrackEntity? = tracks[key]
     fun rememberTracks(list: Collection<TrackEntity>) = list.forEach { tracks[it.key] = it }
