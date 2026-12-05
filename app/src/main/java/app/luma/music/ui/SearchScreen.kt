@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -50,6 +51,12 @@ fun SearchScreen(vm: MainViewModel) {
     val hits = remember(index, q) { if (words.isEmpty()) emptyList() else index.filter { (_, s) -> words.all { it in s } }.map { it.first } }
     val albums = remember(hits) { albumsOf(hits).take(6) }
     val artists = remember(hits, q) { artistsOf(hits).filter { a -> words.all { it in norm(a.name) } }.take(6) }
+    // Launcher mode: the same search also finds apps
+    val st by vm.settings.collectAsStateWithLifecycle()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
+    LaunchedEffect(st.useAsLauncher) { if (st.useAsLauncher) apps = Launcher.loadApps(ctx) }
+    val appHits = remember(apps, q) { if (words.isEmpty()) emptyList() else apps.filter { a -> words.all { it in norm(a.label) } }.take(8) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -60,6 +67,22 @@ fun SearchScreen(vm: MainViewModel) {
         }
         if (vm.selection.isNotEmpty()) SelectionBar(vm, hits)
         TrackList(vm, hits, "Search: $q", Modifier.fillMaxSize(), header = {
+            if (appHits.isNotEmpty()) {
+                item { SectionLabel("Apps") }
+                item {
+                    androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                        items(appHits.size) { i ->
+                            val a = appHits[i]
+                            androidx.compose.foundation.layout.Column(Modifier.width(68.dp).clickable { Launcher.launch(ctx, a) },
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                AppIcon(a, 44.dp)
+                                Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
             if (artists.isNotEmpty()) {
                 item { SectionLabel("Artists") }
                 artists.forEach { a ->
@@ -77,7 +100,7 @@ fun SearchScreen(vm: MainViewModel) {
                 albums.forEach { a -> item { AlbumRow(a) { vm.open(Screen.Detail(ListKind.ALBUM, a.key, a.name)) } } }
             }
             if (hits.isNotEmpty()) item { SectionLabel("Songs · ${hits.size}") }
-            else if (words.isNotEmpty()) item { Text("No matches", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            else if (words.isNotEmpty() && appHits.isEmpty()) item { Text("No matches", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         })
     }
 }

@@ -31,6 +31,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -56,6 +58,7 @@ sealed interface Screen {
     data object Search : Screen
     data object Stats : Screen
     data object Apps : Screen
+    data object EditHome : Screen
 }
 
 enum class StatPeriod { TODAY, WEEK, MONTH, YEAR, ALL }
@@ -84,6 +87,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { c.settings.flow.collect { configure(it) } }
     }
     val library: StateFlow<List<TrackRow>> = c.db.tracks().observeLibrary().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    // ---- Worked out once per library/settings change on a background thread and shared, so Home and the
+    // Library tabs don't redo it every time you swipe to them (that was the slow tab swiping).
+    private fun <K> settingsKey(f: (AppSettings) -> K) = settings.map(f).distinctUntilChanged()
+    val homeData: StateFlow<HomeData> = combine(library, settingsKey { Triple(it.shelfSize, it.albumOfDaySource, it.forgottenMonths) }) { rows, _ ->
+        buildHomeData(rows, settings.value)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, HomeData())
+    val songsSorted: StateFlow<List<TrackRow>> = combine(library, settingsKey { listOf(it.songSort, it.songSortReverse, it.ignoreArticlesInSort) }) { rows, _ ->
+        sortSongs(rows)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val albumsSorted: StateFlow<List<AlbumInfo>> = combine(library, settingsKey { listOf(it.albumSort, it.albumSortReverse, it.groupAlbumsByAlbumArtist) }) { rows, _ ->
+        val st = settings.value; sortAlbums(albumsOf(rows), st.albumSort, st.albumSortReverse)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val artistsSorted: StateFlow<List<ArtistInfo>> = combine(library, settingsKey { listOf(it.artistSort, it.artistSortReverse, it.artistSeparators) }) { rows, _ ->
+        val st = settings.value; sortArtists(artistsOf(rows), st.artistSort, st.artistSortReverse)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     val playlists: StateFlow<List<PlaylistEntity>> = c.db.playlists().observePlaylists().stateIn(viewModelScope, started, emptyList())
     val playlistCounts: StateFlow<Map<Long, Int>> = c.db.playlists().observeCounts()
         .map { l -> l.associate { it.playlistId to it.n } }.stateIn(viewModelScope, started, emptyMap())
@@ -111,6 +130,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (settings.value.lastTab != st) updateSettings { it.copy(lastTab = st) }
     }
     fun open(s: Screen) { stack.add(s) }
+    /** Night Home stays away until this time after a tap. */
+    var nightDismissedUntil by mutableStateOf(0L)
+    /** Battery saver Home is active (low battery, not charging). */
+    var lowPower by mutableStateOf(false)
+
+    fun togglePin(p: Pin) = updateSettings { s ->
+        val has = s.pinned.any { Pin.decode(it)?.let { x -> x.kind == p.kind && x.id == p.id } == true }
+        if (has) s.copy(pinned = s.pinned.filterNot { Pin.decode(it)?.let { x -> x.kind == p.kind && x.id == p.id } == true })
+        else s.copy(pinned = s.pinned + p.encode())
+    }
+
+    /** Songs of a playlist, read straight away (for Home long-press menus). */
+    fun playlistTracksNow(id: Long, rows: List<TrackRow>): List<TrackEntity> {
+        val keys = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { c.db.playlists().items(id) }.map { it.trackKey }
+        val byKey = rows.associateBy { it.track.key }
+        return keys.mapNotNull { byKey[it]?.track }
+    }
+
+    /** Plays the chosen start-up playlist once per phone boot (launcher mode). */
+    fun playStartupPlaylistIfDue(s: AppSettings) = viewModelScope.launch {
+        if (!s.useAsLauncher || s.startupPlaylistId <= 0) return@launch
+        val boot = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
+        val prefs = getApplication<Application>().getSharedPreferences("startup", android.content.Context.MODE_PRIVATE)
+        if (kotlin.math.abs(prefs.getLong("boot", 0) - boot) < 60_000) return@launch // already done this boot
+        prefs.edit().putLong("boot", boot).apply()
+        val rows = library.first { it.isNotEmpty() }
+        val keys = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.db.playlists().items(s.startupPlaylistId) }.map { it.trackKey }
+        val byKey = rows.associateBy { it.track.key }
+        val list = keys.mapNotNull { byKey[it]?.track }
+        if (list.isNotEmpty()) play(playlists.value.firstOrNull { it.id == s.startupPlaylistId }?.name ?: "Start-up playlist", list, 0)
+    }
+
     /** Home button pressed while Shir Player is the launcher: close everything and show Your Mix. */
     fun goHome() { selection.clear(); stack.clear(); tab = Tab.HOME }
     fun back(): Boolean = when {

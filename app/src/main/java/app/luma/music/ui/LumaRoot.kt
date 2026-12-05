@@ -65,7 +65,9 @@ import app.luma.music.data.db.TrackEntity
 private data class RootDest(val depth: Int, val top: Screen?, val tab: Tab?)
 
 /** Everything slides: pages push in from the right and pop back out; the player slides up from the bottom and down again; tabs slide sideways. */
-private fun rootTransition(from: RootDest, to: RootDest): androidx.compose.animation.ContentTransform {
+private fun rootTransition(from: RootDest, to: RootDest, plain: Boolean = false): androidx.compose.animation.ContentTransform {
+    // Battery saver Home: no slide animations
+    if (plain) return androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
     val ms = 320
     val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(ms, easing = androidx.compose.animation.core.FastOutSlowInEasing)
     val fade = androidx.compose.animation.core.tween<Float>(ms)
@@ -119,6 +121,16 @@ fun LumaRoot(vm: MainViewModel) {
             if (vm.tab == Tab.PLAYING && vm.showQueues && vm.stack.isEmpty()) vm.showQueues = false else vm.back()
         } catch (c: kotlinx.coroutines.CancellationException) { backProgress = 0f; throw c }
     }
+    // Battery saver Home: below the chosen level and not charging, skip animations and blur
+    LaunchedEffect(settings.batterySaverHome, settings.batterySaverPercent) {
+        while (true) {
+            val b = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+            val level = b?.let { val l = it.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1); val sc = it.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100); if (l >= 0 && sc > 0) l * 100 / sc else 100 } ?: 100
+            val charging = (b?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+            vm.lowPower = settings.batterySaverHome && level <= settings.batterySaverPercent && !charging
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
     // Engine notices, e.g. "Volume is zero" (Musicolet 6.2)
     val notice by vm.engine.notice.collectAsStateWithLifecycle()
     LaunchedEffect(notice) { notice?.let { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show(); vm.engine.clearNotice() } }
@@ -143,7 +155,7 @@ fun LumaRoot(vm: MainViewModel) {
     }) {
         androidx.compose.animation.AnimatedContent(
             targetState = RootDest(vm.stack.size, top, if (top == null) vm.tab else null),
-            transitionSpec = { rootTransition(initialState, targetState) },
+            transitionSpec = { rootTransition(initialState, targetState, vm.lowPower) },
             label = "screens",
         ) { d ->
             when (val sc = d.top) {
@@ -159,6 +171,7 @@ fun LumaRoot(vm: MainViewModel) {
                 Screen.Search -> SearchScreen(vm)
                 Screen.Stats -> StatsScreen(vm)
                 Screen.Apps -> AppsScreen(vm)
+                Screen.EditHome -> EditHomeScreen(vm)
                 null -> when (d.tab) {
                     Tab.PLAYING -> PlayingTab(vm)
                     Tab.LIBRARY -> LibraryScreen(vm)
@@ -178,7 +191,6 @@ fun LumaRoot(vm: MainViewModel) {
                     }
                 }
             }
-            androidx.compose.animation.AnimatedVisibility(settings.useAsLauncher && settings.dockEnabled && vm.tab == Tab.HOME && top == null) { LauncherDock(vm) }
             androidx.compose.animation.AnimatedVisibility(
                 visible = !onPlayer && now.key != null,
                 enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(300)) { it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),

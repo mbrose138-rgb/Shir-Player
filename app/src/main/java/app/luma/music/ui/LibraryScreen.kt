@@ -129,7 +129,7 @@ fun LibraryScreen(vm: MainViewModel) {
         androidx.compose.foundation.pager.HorizontalPager(pager,
             Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 8.dp)
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(cs.surfaceContainerLow), beyondViewportPageCount = 0, key = { pages[it] }) { i ->
+                .background(cs.surfaceContainerLow), beyondViewportPageCount = 1, key = { pages[it] }) { i ->
             val page = pages[i]
             if (rows.isEmpty() && page != "Playlists") { EmptyLibrary(vm); return@HorizontalPager }
             when (page) {
@@ -186,7 +186,7 @@ private fun EmptyLibrary(vm: MainViewModel) {
 @Composable
 private fun SongsPage(vm: MainViewModel, rows: List<TrackRow>) {
     val st by vm.settings.collectAsStateWithLifecycle()
-    val sorted = rememberBg(listOf(rows, st.songSort, st.songSortReverse, st.ignoreArticlesInSort), rows) { vm.sortSongs(rows) }
+    val sorted by vm.songsSorted.collectAsStateWithLifecycle()
     TrackList(vm, sorted, "All songs", quickSearch = false, header = {
         item {
             SortHeader("${rows.size} songs", SongSort.entries, st.songSort, st.songSortReverse, { it.label() }, { o, r -> vm.updateSettings { it.copy(songSort = o, songSortReverse = r) } },
@@ -232,9 +232,7 @@ fun sortAlbums(l: List<AlbumInfo>, sort: AlbumSort, reverse: Boolean): List<Albu
 @Composable
 private fun AlbumsPage(vm: MainViewModel, rows: List<TrackRow>) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val albums = rememberBg(listOf(rows, settings.albumSort, settings.albumSortReverse, settings.groupAlbumsByAlbumArtist), emptyList<AlbumInfo>()) {
-        sortAlbums(albumsOf(rows), settings.albumSort, settings.albumSortReverse)
-    }
+    val albums by vm.albumsSorted.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     val shown = remember(albums, query) { albums.filter { matchesQuery(query, it.name, it.artist, it.trackArtist) } }
     Column {
@@ -314,9 +312,7 @@ fun sortArtists(l: List<ArtistInfo>, sort: ArtistSort, reverse: Boolean): List<A
 @Composable
 private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val artists = rememberBg(listOf(rows, settings.artistSort, settings.artistSortReverse, settings.artistSeparators), emptyList<ArtistInfo>()) {
-        sortArtists(artistsOf(rows), settings.artistSort, settings.artistSortReverse)
-    }
+    val artists by vm.artistsSorted.collectAsStateWithLifecycle()
     val open = { a: ArtistInfo -> vm.open(Screen.Detail(ListKind.ARTIST, a.name, a.name.ifEmpty { "Unknown artist" })) }
     var query by rememberSaveable { mutableStateOf("") }
     val all = artists

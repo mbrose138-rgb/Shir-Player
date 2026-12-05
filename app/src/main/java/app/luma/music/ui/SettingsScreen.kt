@@ -185,6 +185,11 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
     val ctx = LocalContext.current
     val devices by vm.devices.collectAsStateWithLifecycle()
     val longOpts = listOf(1, 2, 3, 5, 10, 20, 30, 60)
+    val startupLists by vm.playlists.collectAsStateWithLifecycle()
+    // One switch per Home section (Settings → Home & launcher → Home sections)
+    val sectionSwitches = HOME_SECTIONS.map { (id, name) ->
+        PSwitch("Show $name", null, id !in s.homeHidden) { v -> u { it.copy(homeHidden = if (v) it.homeHidden - id else it.homeHidden + id) } }
+    }
     val raw = listOf(
         SettingsPageDef("appearance", "Appearance", "Theme, colours, player look", Icons.Rounded.Palette, listOf(
             choice("Theme", s.theme, { when (it) { ThemeMode.SYSTEM -> "Follow system"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.BLACK -> "Black (AMOLED)"; ThemeMode.BY_TIME -> "Day / night by time" } }) { v -> u { it.copy(theme = v) } },
@@ -217,19 +222,29 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
             PSwitch("Use as launcher", "Shir Player becomes the phone's home screen: clock on Home, an app dock, and the Home button always returns to Your Mix. After turning it on, choose Shir Player as the default home app", s.useAsLauncher) { v ->
                 Launcher.setEnabled(vm.getApplication<android.app.Application>(), v); u { it.copy(useAsLauncher = v) }
             },
-            PAction("Choose dock apps", "Opens all apps; long-press one to add it to the dock (up to 4)") { vm.open(Screen.Apps) },
             PAction("Default home app", "Open Android's setting to pick which app is the home screen") { Launcher.openHomeSettings(vm.getApplication<android.app.Application>()) },
-            PSwitch("Show the dock", "Pinned apps above the mini player on Home", s.dockEnabled) { v -> u { it.copy(dockEnabled = v) } },
-            PSwitch("Apps button in the dock", "Opens the list of all apps", s.dockShowAppsButton) { v -> u { it.copy(dockShowAppsButton = v) } },
+            PAction("All apps", "The list of every app on the phone (also the grid button on Home)") { vm.open(Screen.Apps) },
+            PAction("Edit Home", "Move sections up or down and hide the ones you don't want. Also: long-press any section title on Home") { vm.open(Screen.EditHome) },
+            PAction("Reset Home", "Back to the default order with every section shown") { u { it.copy(homeOrder = emptyList(), homeHidden = emptySet()) } },
+            PSwitch("Lock Home layout", "No long-press editing or pinning on Home", s.homeLayoutLocked) { v -> u { it.copy(homeLayoutLocked = v) } },
+            PChoice("Items per shelf", listOf("6", "10", "15", "20"), listOf(6, 10, 15, 20).indexOf(s.shelfSize).coerceAtLeast(0)) { i -> u { it.copy(shelfSize = listOf(6, 10, 15, 20)[i]) } },
+            PChoice("Album of the day comes from", listOf("Albums not played lately", "Albums with favourites", "Any album"), s.albumOfDaySource.coerceIn(0, 2)) { i -> u { it.copy(albumOfDaySource = i) } },
+            PChoice("Forgotten favourites: not played for", listOf("3 months", "6 months", "12 months"), listOf(3, 6, 12).indexOf(s.forgottenMonths).coerceAtLeast(0)) { i -> u { it.copy(forgottenMonths = listOf(3, 6, 12)[i]) } },
+            PSwitch("Pick-up mode", "When headphones or a speaker connect, Continue listening moves to the top of Home", s.pickupMode) { v -> u { it.copy(pickupMode = v) } },
+            PSwitch("Night Home", "At night Home becomes a dim black screen with a big clock and simple controls (launcher mode)", s.nightHome) { v -> u { it.copy(nightHome = v) } },
+            PChoice("Night Home starts", (18..23).map { "%02d:00".format(it) }, (s.nightStart / 60 - 18).coerceIn(0, 5), enabled = s.nightHome) { i -> u { it.copy(nightStart = (18 + i) * 60) } },
+            PChoice("Night Home ends", (5..10).map { "%02d:00".format(it) }, (s.nightEnd / 60 - 5).coerceIn(0, 5), enabled = s.nightHome) { i -> u { it.copy(nightEnd = (5 + i) * 60) } },
+            PSwitch("Battery saver Home", "When the battery is low and not charging: no slide animations and no blurred player background", s.batterySaverHome) { v -> u { it.copy(batterySaverHome = v) } },
+            PChoice("Battery saver starts at", listOf("10%", "15%", "20%", "30%"), listOf(10, 15, 20, 30).indexOf(s.batterySaverPercent).coerceAtLeast(0), enabled = s.batterySaverHome) { i -> u { it.copy(batterySaverPercent = listOf(10, 15, 20, 30)[i]) } },
+            PChoice("Start-up playlist", listOf("Off") + startupLists.map { it.name }, (startupLists.indexOfFirst { it.id == s.startupPlaylistId } + 1).coerceAtLeast(0)) { i ->
+                u { it.copy(startupPlaylistId = if (i == 0) 0 else startupLists[i - 1].id) }
+            },
             PSwitch("Song under the clock", "Shows what's playing beneath the time", s.clockShowSong) { v -> u { it.copy(clockShowSong = v) } },
             PSwitch("Battery next to the date", null, s.clockShowBattery) { v -> u { it.copy(clockShowBattery = v) } },
             PSwitch("Tap the clock to open alarms", null, s.clockTapOpensAlarm) { v -> u { it.copy(clockTapOpensAlarm = v) } },
             PSwitch("Confirm before exiting", "Press Back twice to leave the app", s.confirmExit) { v -> u { it.copy(confirmExit = v) } },
             choice("Open the app on", s.startTab, { when (it) { StartTab.HOME -> "Home"; StartTab.PLAYING -> "Playing"; StartTab.LIBRARY -> "Library"; StartTab.LAST_USED -> "Last used tab" } }) { v -> u { it.copy(startTab = v) } },
             PHeader("Home"),
-            PSwitch("Listening stats", null, s.showHomeStats) { v -> u { it.copy(showHomeStats = v) } },
-            PSwitch("Smart Mix", null, s.showHomeSmartMix) { v -> u { it.copy(showHomeSmartMix = v) } },
-            PSwitch("Transitions", null, s.showHomeTransitions) { v -> u { it.copy(showHomeTransitions = v) } },
             PNav("Library tabs", "Show or hide tabs", "tabs"),
         )),
         SettingsPageDef("library", "Library and scanning", "Folders, artists, sorting", Icons.Rounded.LibraryMusic, listOf(
@@ -378,6 +393,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
         SettingsPageDef("help", "Help and info", "Version ${BuildConfig.VERSION_NAME} · by Binny Rose", Icons.AutoMirrored.Rounded.HelpOutline, listOf(
             PAction("Help and info", "What's new, our commitment, licences") { vm.open(Screen.Help) },
         )),
+        SettingsPageDef("homesections", "Home sections", "", Icons.Rounded.Home, sectionSwitches),
     )
     return arrangeLikeMusicolet(raw)
 }
@@ -408,11 +424,12 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>): List<SettingsPageD
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         })
 
-    val homeLauncher = SettingsPageDef("home", "Home & launcher", "Use as the phone's home screen, dock, clock", ic.Home,
-        listOf<Pref>(PHeader("Launcher")) + pick("Use as launcher", "Default home app") +
-        PHeader("Dock") + pick("Show the dock", "Choose dock apps", "Apps button in the dock") +
+    val homeLauncher = SettingsPageDef("home", "Home & launcher", "Home sections, launcher, clock, night mode", ic.Home,
+        listOf<Pref>(PHeader("Launcher")) + pick("Use as launcher", "Default home app", "All apps") +
         PHeader("Clock") + pick("Song under the clock", "Battery next to the date", "Tap the clock to open alarms") +
-        PHeader("Home sections") + pick("Listening stats", "Smart Mix", "Transitions"))
+        PHeader("Home sections") + pick("Edit Home", "Reset Home", "Lock Home layout") + pick(*HOME_SECTIONS.map { "Show ${it.second}" }.toTypedArray()) +
+        PHeader("Section options") + pick("Items per shelf", "Album of the day comes from", "Forgotten favourites: not played for") +
+        PHeader("Smart behaviour") + pick("Pick-up mode", "Night Home", "Night Home starts", "Night Home ends", "Battery saver Home", "Battery saver starts at", "Start-up playlist"))
 
     val interfacePage = SettingsPageDef("interface", "Interface", "Theme, colours, lists, tabs, menus", ic.Palette,
         listOf<Pref>(PHeader("Look")) + pick("Theme", "Colour theme", "Now Playing background", "Blur strength", "Background dimming",

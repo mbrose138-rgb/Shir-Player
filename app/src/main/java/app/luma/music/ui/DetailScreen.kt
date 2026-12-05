@@ -77,6 +77,10 @@ fun DetailScreen(vm: MainViewModel, d: Screen.Detail) {
                     DropdownMenuItem({ Text("Add all to playlist") }, { menu = false; pickAll = true })
                     DropdownMenuItem({ Text("Edit tags of all ${tracks.size}") }, { menu = false; vm.editTags(tracks.map { it.key }) })
                     DropdownMenuItem({ Text("Select songs") }, { menu = false; vm.selection.addAll(tracks.map { it.key }.take(1)) })
+                    if (d.kind in setOf(ListKind.ALBUM, ListKind.ARTIST, ListKind.ALBUM_ARTIST, ListKind.PLAYLIST, ListKind.FOLDER, ListKind.GENRE)) {
+                        val pinned = settings.pinned.any { Pin.decode(it)?.let { p -> p.kind == d.kind && p.id == d.id } == true }
+                        DropdownMenuItem({ Text(if (pinned) "Unpin from Home" else "Pin to Home") }, { menu = false; vm.togglePin(Pin(d.kind, d.id, d.title)) })
+                    }
                     DropdownMenuItem({ Text("Add to home screen") }, { menu = false; vm.pinShortcut(d.kind, d.id, d.title) })
                     if (d.kind == ListKind.FOLDER) {
                         DropdownMenuItem({ Text("Rename folder") }, { menu = false; renamingFolder = true })

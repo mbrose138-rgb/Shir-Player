@@ -160,7 +160,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
     // Short or small screens (e.g. 3-inch devices): tighter spacing and smaller buttons so nothing overlaps.
     val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     val compact = screenH < 620
-    val bgMode = settings.playerBackground
+    val bgMode = if (vm.lowPower && settings.playerBackground == app.luma.music.data.PlayerBackground.BLURRED_ARTWORK) app.luma.music.data.PlayerBackground.PLAIN else settings.playerBackground
     val fg = if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.onSurface else pc.onBackground
     val muted = if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.onSurfaceVariant else pc.onBackgroundMuted
     val chip = if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.surfaceVariant else pc.container

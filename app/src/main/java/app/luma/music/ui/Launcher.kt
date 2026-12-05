@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,6 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -160,25 +164,6 @@ fun LauncherClock(vm: MainViewModel, modifier: Modifier = Modifier) {
     }
 }
 
-/** Row of pinned apps plus an "Apps" button, shown above the mini player on Home in launcher mode. */
-@Composable
-fun LauncherDock(vm: MainViewModel) {
-    val ctx = LocalContext.current
-    val settings by vm.settings.collectAsStateWithLifecycle()
-    var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
-    LaunchedEffect(Unit) { apps = Launcher.loadApps(ctx) }
-    val byId = remember(apps) { apps.associateBy { it.id } }
-    val dock = settings.dockApps.mapNotNull { byId[it] }.take(4)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        dock.forEach { a -> DockItem(a.label, { AppIcon(a, 40.dp) }) { Launcher.launch(ctx, a) } }
-        if (settings.dockShowAppsButton) DockItem("Apps", {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.size(40.dp)) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Apps, null) }
-            }
-        }) { vm.open(Screen.Apps) }
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DockItem(label: String, icon: @Composable () -> Unit, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
@@ -190,12 +175,11 @@ private fun DockItem(label: String, icon: @Composable () -> Unit, onLongClick: (
     }
 }
 
-/** All installed apps, A to Z. Long-press: add to / remove from the dock, or app info. */
+/** All installed apps, A to Z, with search. Long-press for App info. */
 @Composable
 fun AppsScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val settings by vm.settings.collectAsStateWithLifecycle()
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     LaunchedEffect(Unit) { apps = Launcher.loadApps(ctx) }
     var query by remember { mutableStateOf("") }
@@ -211,23 +195,105 @@ fun AppsScreen(vm: MainViewModel) {
                 colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent,
                     focusedContainerColor = cs.surfaceContainer, unfocusedContainerColor = cs.surfaceContainer))
         }
-        Text("Long-press an app to add it to the dock (up to 4)", Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
         if (apps == null) { PixelLoading(caption = "Loading apps…"); return@Column }
         LazyVerticalGrid(GridCells.Fixed(4), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, 120.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shown, key = { it.id }) { a ->
                 Box {
                     DockItem(a.label, { AppIcon(a, 44.dp) }, onLongClick = { menuFor = a }) { Launcher.launch(ctx, a); vm.back() }
-                    val inDock = a.id in settings.dockApps
                     DropdownMenu(menuFor == a, { menuFor = null }) {
-                        DropdownMenuItem(text = { Text(if (inDock) "Remove from dock" else "Add to dock") }, onClick = {
-                            menuFor = null
-                            if (!inDock && settings.dockApps.size >= 4) vm.message = "The dock holds 4 apps. Remove one first"
-                            else vm.updateSettings { s -> if (inDock) s.copy(dockApps = s.dockApps - a.id) else s.copy(dockApps = s.dockApps + a.id) }
-                        })
                         DropdownMenuItem(text = { Text("App info") }, onClick = { menuFor = null; Launcher.appInfo(ctx, a) })
                     }
+                }
+            }
+        }
+    }
+}
+
+
+/** Widget slot on Home (launcher mode): pick any app's widget, e.g. weather or calendar. */
+@Composable
+fun WidgetSlot(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val st by vm.settings.collectAsStateWithLifecycle()
+    val host = remember { android.appwidget.AppWidgetHost(ctx.applicationContext, 4917) }
+    val mgr = remember { android.appwidget.AppWidgetManager.getInstance(ctx) }
+    androidx.compose.runtime.DisposableEffect(host) {
+        try { host.startListening() } catch (_: Exception) {}
+        onDispose { try { host.stopListening() } catch (_: Exception) {} }
+    }
+    var pendingId by remember { mutableStateOf(0) }
+    val configure = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK) { val id = pendingId; vm.updateSettings { it.copy(homeWidgetId = id) } }
+        else host.deleteAppWidgetId(pendingId)
+    }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        val id = r.data?.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, pendingId) ?: pendingId
+        if (r.resultCode != android.app.Activity.RESULT_OK) { host.deleteAppWidgetId(id); return@rememberLauncherForActivityResult }
+        val info = mgr.getAppWidgetInfo(id)
+        if (info?.configure != null) {
+            pendingId = id
+            configure.launch(Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).setComponent(info.configure)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+        } else vm.updateSettings { it.copy(homeWidgetId = id) }
+    }
+    fun choose() {
+        val id = host.allocateAppWidgetId(); pendingId = id
+        pick.launch(Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_PICK).putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+    }
+    fun remove() { if (st.homeWidgetId != 0) host.deleteAppWidgetId(st.homeWidgetId); vm.updateSettings { it.copy(homeWidgetId = 0) } }
+    val info = st.homeWidgetId.takeIf { it != 0 }?.let { mgr.getAppWidgetInfo(it) }
+    if (info == null) {
+        Surface(onClick = { choose() }, shape = RoundedCornerShape(20.dp), color = cs.surfaceContainer,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            Text("Tap to add a widget (weather, calendar…)", Modifier.padding(16.dp), color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
+    var menu by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(20.dp))) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { c -> host.createView(c, st.homeWidgetId, info).apply { setAppWidget(st.homeWidgetId, info) } },
+            modifier = Modifier.fillMaxWidth().height((info.minHeight / ctx.resources.displayMetrics.density).coerceIn(60f, 260f).dp))
+        androidx.compose.material3.IconButton({ menu = true }, Modifier.align(Alignment.TopEnd).size(32.dp)) {
+            Icon(androidx.compose.material.icons.Icons.Rounded.MoreVert, "Widget options", tint = cs.onSurfaceVariant)
+        }
+        DropdownMenu(menu, { menu = false }) {
+            DropdownMenuItem(text = { Text("Change widget") }, onClick = { menu = false; remove(); choose() })
+            DropdownMenuItem(text = { Text("Remove widget") }, onClick = { menu = false; remove() })
+        }
+    }
+}
+
+/** Reorder and hide Home sections. */
+@Composable
+fun EditHomeScreen(vm: MainViewModel) {
+    val st by vm.settings.collectAsStateWithLifecycle()
+    val cs = MaterialTheme.colorScheme
+    val order = st.homeSectionOrder()
+    fun move(i: Int, d: Int) {
+        val j = i + d; if (j !in order.indices) return
+        val l = order.toMutableList(); val x = l.removeAt(i); l.add(j, x)
+        vm.updateSettings { it.copy(homeOrder = l) }
+    }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Done") { vm.back() }
+            Text("Edit Home", Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleLarge)
+            androidx.compose.material3.TextButton({ vm.updateSettings { it.copy(homeOrder = emptyList(), homeHidden = emptySet()) } }) { Text("Reset") }
+        }
+        Text("Move sections up or down; switch off to hide", Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
+            androidx.compose.foundation.lazy.itemsIndexed(order, key = { _, id -> id }) { i, id ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.IconButton({ move(i, -1) }, enabled = i > 0) { Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, "Move up") }
+                    androidx.compose.material3.IconButton({ move(i, 1) }, enabled = i < order.lastIndex) { Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, "Move down") }
+                    Text(homeSectionName(id), Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodyLarge)
+                    androidx.compose.material3.Switch(id !in st.homeHidden, { on ->
+                        vm.updateSettings { it.copy(homeHidden = if (on) it.homeHidden - id else it.homeHidden + id) }
+                    })
                 }
             }
         }
