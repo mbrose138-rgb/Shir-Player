@@ -140,10 +140,31 @@ data class AppSettings(
     val songCards: Boolean = true,
     /** Shir Player as the phone's home screen: clock on Home, app dock, Home button returns to Your Mix. */
     val useAsLauncher: Boolean = false,
-    /** Apps pinned to the launcher dock, as "package/activity" (max 4). */
-    val dockApps: List<String> = emptyList(),
-    val dockEnabled: Boolean = true,
-    val dockShowAppsButton: Boolean = true,
+    /** Home sections in order (ids from HOME_SECTIONS) and the ones switched off. */
+    val homeOrder: List<String> = emptyList(),
+    val homeHidden: Set<String> = emptySet(),
+    /** Albums, artists, playlists, folders and genres pinned to Home: "KIND|id|title". */
+    val pinned: List<String> = emptyList(),
+    val shelfSize: Int = 10,
+    /** Album of the day: 0 = not played lately, 1 = favourites, 2 = anything. */
+    val albumOfDaySource: Int = 0,
+    /** "Forgotten favourites" = played 3+ times but not for this many months. */
+    val forgottenMonths: Int = 6,
+    /** No long-press editing or pinning on Home. */
+    val homeLayoutLocked: Boolean = false,
+    /** Night Home: dim black Home with big clock between these times (minutes after midnight). */
+    val nightHome: Boolean = false,
+    val nightStart: Int = 23 * 60,
+    val nightEnd: Int = 7 * 60,
+    /** Pick-up mode: Continue listening moves to the top while headphones or a speaker are connected. */
+    val pickupMode: Boolean = false,
+    /** Battery saver Home: no slide animations or blurred player background below this battery level. */
+    val batterySaverHome: Boolean = false,
+    val batterySaverPercent: Int = 15,
+    /** Playlist that starts when the phone boots (launcher mode only). 0 = off. */
+    val startupPlaylistId: Long = 0,
+    /** Widget slot on Home (launcher mode). 0 = none. */
+    val homeWidgetId: Int = 0,
     /** Launcher clock: song title under the time, battery level, tap to open the alarm app. */
     val clockShowSong: Boolean = true,
     val clockShowBattery: Boolean = true,
