@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -286,7 +287,7 @@ fun EditHomeScreen(vm: MainViewModel) {
         Text("Move sections up or down; switch off to hide", Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
-            androidx.compose.foundation.lazy.itemsIndexed(order, key = { _, id -> id }) { i, id ->
+            itemsIndexed(order, key = { _, id -> id }) { i: Int, id: String ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.IconButton({ move(i, -1) }, enabled = i > 0) { Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, "Move up") }
                     androidx.compose.material3.IconButton({ move(i, 1) }, enabled = i < order.lastIndex) { Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, "Move down") }
