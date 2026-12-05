@@ -84,6 +84,13 @@ class MediaScanner(private val context: Context, private val db: LumaDatabase) {
         val excluded = settings.excludedFolders.map { TrackKeys.fromPath(it).trimEnd('/') + "/" }
         val out = ArrayList<TrackEntity>()
         val clean = settings.hideTagClutter
+        // Folders with a .nomedia file (and everything under them) are left out, like other media apps do.
+        val nomedia = HashMap<String, Boolean>()
+        fun hidden(dir: String): Boolean = nomedia.getOrPut(dir) {
+            val f = java.io.File(dir)
+            if (java.io.File(f, ".nomedia").exists()) true
+            else f.parent?.takeIf { it.length > 1 && it != "/storage" && it != "/storage/emulated" }?.let { hidden(it) } ?: false
+        }
         // Android 8-10 has no genre column on songs; genres live in their own table there.
         val legacyGenres: Map<Long, String> = if (modern) emptyMap() else readLegacyGenres()
 
@@ -109,6 +116,7 @@ class MediaScanner(private val context: Context, private val db: LumaDatabase) {
                 if (dur in 1 until minMs) continue
                 val key = TrackKeys.fromPath(path)
                 if (excluded.any { key.startsWith(it) }) continue
+                if (settings.skipNomedia && hidden(path.substringBeforeLast('/'))) continue
                 val id = l(iId)
                 val trackRaw = l(iTrack).toInt()
                 val name = path.substringAfterLast('/')

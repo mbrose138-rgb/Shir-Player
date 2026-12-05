@@ -163,6 +163,20 @@ data class AppSettings(
     val batterySaverPercent: Int = 15,
     /** Playlist that starts when the phone boots (launcher mode only). 0 = off. */
     val startupPlaylistId: Long = 0,
+    /** Screen animations: 0 = off, 1 = quick (default), 2 = normal. */
+    val animationSpeed: Int = 1,
+    /** Leave out folders that contain a .nomedia file when scanning. */
+    val skipNomedia: Boolean = true,
+    /** Use cover.jpg / folder.jpg from the song's folder when it has no embedded art. */
+    val folderArtwork: Boolean = true,
+    /** Audiobook mode: files longer than this many minutes stay out of shuffle and mixes and always resume. 0 = off. */
+    val audiobookMinutes: Int = 0,
+    /** Hide the status and navigation bars on Home (launcher mode). */
+    val hideSystemBarsOnHome: Boolean = false,
+    /** Bigger buttons on the Shir Player lock screen. */
+    val lockScreenLargeButtons: Boolean = false,
+    /** Bluetooth/headphone device name to playlist id that starts when it connects. */
+    val devicePlaylists: Map<String, Long> = emptyMap(),
     /** Widget slot on Home (launcher mode). 0 = none. */
     val homeWidgetId: Int = 0,
     /** Launcher clock: song title under the time, battery level, tap to open the alarm app. */
