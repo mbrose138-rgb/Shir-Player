@@ -74,7 +74,7 @@ class LockScreenActivity : ComponentActivity() {
             val s by c.engine.state.collectAsStateWithLifecycle()
             LumaTheme(settings.theme, settings.colorTheme) {
                 LockScreen(s, onPlay = { c.engine.togglePlay() }, onNext = { c.engine.next() }, onPrev = { c.engine.previous() },
-                    onSeek = { c.engine.seekTo(it) }, onClose = { unlockAndFinish() })
+                    onSeek = { c.engine.seekTo(it) }, onClose = { unlockAndFinish() }, big = settings.lockScreenLargeButtons)
             }
         }
     }
@@ -89,7 +89,9 @@ class LockScreenActivity : ComponentActivity() {
 private fun fmt(ms: Long): String { val t = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(t / 60, t % 60) }
 
 @Composable
-private fun LockScreen(s: app.luma.music.playback.NowPlaying, onPlay: () -> Unit, onNext: () -> Unit, onPrev: () -> Unit, onSeek: (Long) -> Unit, onClose: () -> Unit) {
+private fun LockScreen(s: app.luma.music.playback.NowPlaying, onPlay: () -> Unit, onNext: () -> Unit, onPrev: () -> Unit, onSeek: (Long) -> Unit, onClose: () -> Unit, big: Boolean = false) {
+    // Large buttons: easier to hit while walking or cycling
+    val side = if (big) 76.dp else 52.dp; val mid = if (big) 104.dp else 68.dp
     val cs = MaterialTheme.colorScheme
     val t = s.track
     var drag by remember { mutableStateOf<Float?>(null) }
@@ -111,7 +113,7 @@ private fun LockScreen(s: app.luma.music.playback.NowPlaying, onPlay: () -> Unit
             Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(now), fontSize = 56.sp, color = cs.onBackground)
             Text(SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(now), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
-            Artwork(t?.artUri(), Modifier.fillMaxWidth(0.78f), shape = RoundedCornerShape(28.dp))
+            Artwork(t?.artUri(), Modifier.fillMaxWidth(if (big) 0.55f else 0.78f), shape = RoundedCornerShape(28.dp))
             Spacer(Modifier.height(16.dp))
             Text(t?.title ?: "Nothing playing", style = MaterialTheme.typography.titleLarge, color = cs.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Text(t?.artist.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -124,11 +126,11 @@ private fun LockScreen(s: app.luma.music.playback.NowPlaying, onPlay: () -> Unit
                 Text(fmt(s.durationMs), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onPrev, Modifier.size(52.dp)) { Icon(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(32.dp), tint = cs.onBackground) }
-                Box(Modifier.size(68.dp).clip(CircleShape).background(cs.primary), contentAlignment = Alignment.Center) {
-                    IconButton(onPlay, Modifier.size(68.dp)) { Icon(if (s.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (s.isPlaying) "Pause" else "Play", Modifier.size(36.dp), tint = cs.onPrimary) }
+                IconButton(onPrev, Modifier.size(side)) { Icon(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(side * 0.62f), tint = cs.onBackground) }
+                Box(Modifier.size(mid).clip(CircleShape).background(cs.primary), contentAlignment = Alignment.Center) {
+                    IconButton(onPlay, Modifier.size(mid)) { Icon(if (s.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (s.isPlaying) "Pause" else "Play", Modifier.size(mid * 0.53f), tint = cs.onPrimary) }
                 }
-                IconButton(onNext, Modifier.size(52.dp)) { Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(32.dp), tint = cs.onBackground) }
+                IconButton(onNext, Modifier.size(side)) { Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(side * 0.62f), tint = cs.onBackground) }
             }
             Icon(Icons.Rounded.KeyboardArrowUp, "Swipe up to unlock", tint = cs.onSurfaceVariant)
             Text("Swipe up to unlock", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)

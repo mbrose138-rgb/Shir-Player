@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
     private val audioPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
     private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted[audioPermission] == true) vm.rescan() else vm.message = "Allow music access to see your songs"
+        if (granted[audioPermission] == true) vm.rescan() else if (audioPermission in granted) vm.message = "Allow music access to see your songs"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,8 +53,11 @@ class MainActivity : ComponentActivity() {
             if (granted && s.rescanOnLaunch) { kotlinx.coroutines.delay(2500); vm.rescan() }
         }
         if (!granted) {
-            val perms = buildList { add(audioPermission); if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS) }
+            val perms = buildList { add(audioPermission); if (Build.VERSION.SDK_INT >= 33) { add(Manifest.permission.POST_NOTIFICATIONS); add(Manifest.permission.READ_MEDIA_IMAGES) } }
             askPermissions.launch(perms.toTypedArray())
+        } else if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
+            // Already set up before folder artwork existed: ask for pictures access once, for cover.jpg / folder.jpg
+            askPermissions.launch(arrayOf(Manifest.permission.READ_MEDIA_IMAGES))
         }
         handleIntent(intent)
     }
