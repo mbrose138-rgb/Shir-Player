@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
             val start = if (s.useAsLauncher) app.luma.music.data.StartTab.HOME else if (s.startTab == app.luma.music.data.StartTab.LAST_USED) s.lastTab else s.startTab
             vm.selectTab(when (start) { app.luma.music.data.StartTab.PLAYING -> app.luma.music.ui.Tab.PLAYING; app.luma.music.data.StartTab.LIBRARY -> app.luma.music.ui.Tab.LIBRARY; else -> app.luma.music.ui.Tab.HOME })
             // Show the saved library first; scan for new/removed files a moment later so startup stays quick
+            vm.playStartupPlaylistIfDue(s)
             if (granted && s.rescanOnLaunch) { kotlinx.coroutines.delay(2500); vm.rescan() }
         }
         if (!granted) {
