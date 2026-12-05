@@ -45,9 +45,11 @@ class MainActivity : ComponentActivity() {
         val granted = ContextCompat.checkSelfPermission(this, audioPermission) == PackageManager.PERMISSION_GRANTED
         if (savedInstanceState == null) lifecycleScope.launch {
             val s = (application as LumaApp).container.settings.flow.first()
-            val start = if (s.startTab == app.luma.music.data.StartTab.LAST_USED) s.lastTab else s.startTab
+            // As the launcher, the phone always starts on Home
+            val start = if (s.useAsLauncher) app.luma.music.data.StartTab.HOME else if (s.startTab == app.luma.music.data.StartTab.LAST_USED) s.lastTab else s.startTab
             vm.selectTab(when (start) { app.luma.music.data.StartTab.PLAYING -> app.luma.music.ui.Tab.PLAYING; app.luma.music.data.StartTab.LIBRARY -> app.luma.music.ui.Tab.LIBRARY; else -> app.luma.music.ui.Tab.HOME })
-            if (granted && s.rescanOnLaunch) vm.rescan() // pick up new/removed files
+            // Show the saved library first; scan for new/removed files a moment later so startup stays quick
+            if (granted && s.rescanOnLaunch) { kotlinx.coroutines.delay(2500); vm.rescan() }
         }
         if (!granted) {
             val perms = buildList { add(audioPermission); if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS) }
@@ -62,6 +64,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(i: Intent?) {
+        // Home button while Shir Player is the launcher
+        if (i != null && i.action == Intent.ACTION_MAIN && i.hasCategory(Intent.CATEGORY_HOME)) { vm.goHome(); return }
         when (i?.action) {
             ACTION_PLAY_KEY -> i.getStringExtra("key")?.let { vm.playKey(it) }
             ACTION_OPEN -> i.getStringExtra("kind")?.let { kind -> vm.openShortcut(kind, i.getStringExtra("id").orEmpty()) }
