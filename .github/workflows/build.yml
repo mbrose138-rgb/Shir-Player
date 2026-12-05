@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   workflow_dispatch:
 
 jobs:
@@ -33,3 +33,16 @@ jobs:
           name: shir-player-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      # Faster release build (R8). If it fails, the debug APK above is still available.
+      - name: Build release APK
+        id: release
+        continue-on-error: true
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Upload release APK
+        if: steps.release.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shir-player-release-apk
+          path: app/build/outputs/apk/release/*.apk
