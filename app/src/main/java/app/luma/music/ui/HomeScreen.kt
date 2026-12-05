@@ -110,17 +110,18 @@ fun HomeScreen(vm: MainViewModel) {
     val homeSt by vm.settings.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     val shortScreen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 620
-    val mix = remember(rows) {
+    // Worked out off the main thread so scrolling and taps stay smooth with big libraries
+    val mix = rememberBg(rows, emptyList<TrackRow>()) {
         val top = rows.filter { (it.playsTotal ?: 0) > 0 }.sortedByDescending { it.playsTotal }.take(40)
         (top + rows.shuffled().take(50)).distinctBy { it.track.key }.take(50).shuffled()
     }
-    val topArtists = remember(rows) { artistsOf(rows).filter { it.plays > 0 && it.name.isNotEmpty() }.sortedByDescending { it.plays }.take(10) }
-    val recentAlbums = remember(rows) {
+    val topArtists = rememberBg(rows, emptyList<ArtistInfo>()) { artistsOf(rows).filter { it.plays > 0 && it.name.isNotEmpty() }.sortedByDescending { it.plays }.take(10) }
+    val recentAlbums = rememberBg(rows, emptyList<AlbumInfo>()) {
         val recent = rows.sortedByDescending { it.track.dateAdded }.take(200)
         val l = albumsOf(recent).associateBy { it.key }
         recent.map { MainViewModel.albumKey(it.track) }.distinct().mapNotNull { l[it] }.take(10)
     }
-    val never = remember(rows) { rows.filter { (it.playsTotal ?: 0) == 0 }.shuffled().take(12) }
+    val never = rememberBg(rows, emptyList<TrackRow>()) { rows.filter { (it.playsTotal ?: 0) == 0 }.shuffled().take(12) }
     val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
     val twoUp = (screenW - 24.dp - 8.dp) / 2     // album tiles: exactly 2 across
     val threeUp = (screenW - 24.dp - 20.dp) / 3  // artists / songs: exactly 3 across
@@ -157,14 +158,17 @@ fun HomeScreen(vm: MainViewModel) {
         events.filter { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() == day }.sumOf { it.listenedMs }
     }
 
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 144.dp)) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = if (homeSt.useAsLauncher) 220.dp else 144.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleIconButton(Icons.Rounded.MoreVert, "Settings", size = 40.dp) { vm.open(Screen.Settings) }
                 Spacer(Modifier.width(8.dp))
-                val h = java.time.LocalTime.now().hour
-                Text(when (h) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; in 18..22 -> "Good evening"; else -> "Up late?" },
-                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                if (homeSt.useAsLauncher) LauncherClock(vm, Modifier.weight(1f))
+                else {
+                    val h = java.time.LocalTime.now().hour
+                    Text(when (h) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; in 18..22 -> "Good evening"; else -> "Up late?" },
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                }
                 CircleIconButton(Icons.Rounded.Search, "Search", size = 40.dp) { vm.open(Screen.Search) }
             }
         }

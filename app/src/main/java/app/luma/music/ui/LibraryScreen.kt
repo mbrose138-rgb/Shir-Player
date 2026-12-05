@@ -186,7 +186,7 @@ private fun EmptyLibrary(vm: MainViewModel) {
 @Composable
 private fun SongsPage(vm: MainViewModel, rows: List<TrackRow>) {
     val st by vm.settings.collectAsStateWithLifecycle()
-    val sorted = remember(rows, st.songSort, st.songSortReverse, st.ignoreArticlesInSort) { vm.sortSongs(rows) }
+    val sorted = rememberBg(listOf(rows, st.songSort, st.songSortReverse, st.ignoreArticlesInSort), rows) { vm.sortSongs(rows) }
     TrackList(vm, sorted, "All songs", quickSearch = false, header = {
         item {
             SortHeader("${rows.size} songs", SongSort.entries, st.songSort, st.songSortReverse, { it.label() }, { o, r -> vm.updateSettings { it.copy(songSort = o, songSortReverse = r) } },
@@ -232,7 +232,7 @@ fun sortAlbums(l: List<AlbumInfo>, sort: AlbumSort, reverse: Boolean): List<Albu
 @Composable
 private fun AlbumsPage(vm: MainViewModel, rows: List<TrackRow>) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val albums = remember(rows, settings.albumSort, settings.albumSortReverse, settings.groupAlbumsByAlbumArtist) {
+    val albums = rememberBg(listOf(rows, settings.albumSort, settings.albumSortReverse, settings.groupAlbumsByAlbumArtist), emptyList<AlbumInfo>()) {
         sortAlbums(albumsOf(rows), settings.albumSort, settings.albumSortReverse)
     }
     var query by rememberSaveable { mutableStateOf("") }
@@ -314,7 +314,7 @@ fun sortArtists(l: List<ArtistInfo>, sort: ArtistSort, reverse: Boolean): List<A
 @Composable
 private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val artists = remember(rows, settings.artistSort, settings.artistSortReverse, settings.artistSeparators) {
+    val artists = rememberBg(listOf(rows, settings.artistSort, settings.artistSortReverse, settings.artistSeparators), emptyList<ArtistInfo>()) {
         sortArtists(artistsOf(rows), settings.artistSort, settings.artistSortReverse)
     }
     val open = { a: ArtistInfo -> vm.open(Screen.Detail(ListKind.ARTIST, a.name, a.name.ifEmpty { "Unknown artist" })) }

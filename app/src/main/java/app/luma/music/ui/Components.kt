@@ -113,7 +113,7 @@ fun Artwork(
         Icon(fallback, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             modifier = Modifier.fillMaxSize(0.42f))
         if (model != null) AsyncImage(
-            model = ImageRequest.Builder(ctx).data(model).size(px).crossfade(true).build(),
+            model = ImageRequest.Builder(ctx).data(model).size(px).crossfade(size == null || size > 100.dp).allowRgb565(size != null && size <= 100.dp).build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -431,3 +431,11 @@ fun PlayingBars(color: Color, modifier: Modifier = Modifier, moving: Boolean = t
         }
     }
 }
+
+
+/** Like remember(key) { calc() } but runs calc on a background thread; shows [initial] until it's ready. */
+@Composable
+fun <T> rememberBg(key: Any?, initial: T, calc: () -> T): T =
+    androidx.compose.runtime.produceState(initial, key) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { calc() }
+    }.value

@@ -82,7 +82,7 @@ fun TrackList(
     /** The Songs tab turns this off because Search is already in the top bar. */
     quickSearch: Boolean = true,
 ) {
-    val now by vm.engine.state.collectAsStateWithLifecycle()
+    val now by vm.nowBrief.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var menuFor by remember { mutableStateOf<Pair<TrackRow, Int>?>(null) }
     var pickFor by remember { mutableStateOf<List<TrackEntity>?>(null) }
@@ -104,13 +104,13 @@ fun TrackList(
             if (quickSearch && rows.isNotEmpty()) item(key = "quicksearch") { ListSearch(query, { query = it }, "Search ${rows.size} songs") }
             header()
             if (shown.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
-            itemsIndexed(shown, key = { i, r -> r.track.key + "#" + i }) { i, r ->
+            itemsIndexed(shown, key = { i, r -> r.track.key + "#" + i }, contentType = { _, _ -> "song" }) { i, r ->
                 val sel = r.track.key in vm.selection
                 TrackRowItem(
                     row = r,
                     subtitle = subtitle(r) ?: listOf(r.track.artist.ifEmpty { "Unknown artist" }, formatTime(r.track.durationMs)).joinToString(" · "),
                     selected = sel,
-                    playing = now.track?.key == r.track.key,
+                    playing = now.key == r.track.key,
                     plays = playsFor(r),
                     moving = now.isPlaying,
                     selectionMode = selecting,

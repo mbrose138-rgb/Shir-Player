@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Language
@@ -213,6 +214,16 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
             PSwitch("Show play counts in song lists", "A small badge next to each song's menu button", s.showPlayCounts) { v -> u { it.copy(showPlayCounts = v) } },
             PSwitch("Shir Player lock screen", "Shows a Shir Player screen with artwork and controls over the lock screen while music plays", s.shirLockScreen) { v -> u { it.copy(shirLockScreen = v) } },
             PSwitch("Show tabs as icons", "Library tab bar uses icons; the selected tab also shows its name", s.tabsAsIcons) { v -> u { it.copy(tabsAsIcons = v) } },
+            PSwitch("Use as launcher", "Shir Player becomes the phone's home screen: clock on Home, an app dock, and the Home button always returns to Your Mix. After turning it on, choose Shir Player as the default home app", s.useAsLauncher) { v ->
+                Launcher.setEnabled(vm.getApplication<android.app.Application>(), v); u { it.copy(useAsLauncher = v) }
+            },
+            PAction("Choose dock apps", "Opens all apps; long-press one to add it to the dock (up to 4)") { vm.open(Screen.Apps) },
+            PAction("Default home app", "Open Android's setting to pick which app is the home screen") { Launcher.openHomeSettings(vm.getApplication<android.app.Application>()) },
+            PSwitch("Show the dock", "Pinned apps above the mini player on Home", s.dockEnabled) { v -> u { it.copy(dockEnabled = v) } },
+            PSwitch("Apps button in the dock", "Opens the list of all apps", s.dockShowAppsButton) { v -> u { it.copy(dockShowAppsButton = v) } },
+            PSwitch("Song under the clock", "Shows what's playing beneath the time", s.clockShowSong) { v -> u { it.copy(clockShowSong = v) } },
+            PSwitch("Battery next to the date", null, s.clockShowBattery) { v -> u { it.copy(clockShowBattery = v) } },
+            PSwitch("Tap the clock to open alarms", null, s.clockTapOpensAlarm) { v -> u { it.copy(clockTapOpensAlarm = v) } },
             PSwitch("Confirm before exiting", "Press Back twice to leave the app", s.confirmExit) { v -> u { it.copy(confirmExit = v) } },
             choice("Open the app on", s.startTab, { when (it) { StartTab.HOME -> "Home"; StartTab.PLAYING -> "Playing"; StartTab.LIBRARY -> "Library"; StartTab.LAST_USED -> "Last used tab" } }) { v -> u { it.copy(startTab = v) } },
             PHeader("Home"),
@@ -397,11 +408,17 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>): List<SettingsPageD
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         })
 
+    val homeLauncher = SettingsPageDef("home", "Home & launcher", "Use as the phone's home screen, dock, clock", ic.Home,
+        listOf<Pref>(PHeader("Launcher")) + pick("Use as launcher", "Default home app") +
+        PHeader("Dock") + pick("Show the dock", "Choose dock apps", "Apps button in the dock") +
+        PHeader("Clock") + pick("Song under the clock", "Battery next to the date", "Tap the clock to open alarms") +
+        PHeader("Home sections") + pick("Listening stats", "Smart Mix", "Transitions"))
+
     val interfacePage = SettingsPageDef("interface", "Interface", "Theme, colours, lists, tabs, menus", ic.Palette,
         listOf<Pref>(PHeader("Look")) + pick("Theme", "Colour theme", "Now Playing background", "Blur strength", "Background dimming",
             "Colour the player from artwork", "Progress bar", "Artwork shape in player", "Player buttons bar", "Swipe down to close the player", "Swipe the artwork to change song", "Vibrate on play, skip and long press", "Keep screen on in player", "Volume slider in player") +
         PHeader("Lists") + pick("Show artwork in lists", "Song cards", "Show play counts in song lists", "Compact lists", "Album grid columns") +
-        PHeader("Tabs and Home") + pick("Shir Player lock screen", "Test the Shir Player lock screen", "Show tabs as icons", "Library tabs", "Listening stats", "Smart Mix", "Transitions") +
+        PHeader("Tabs and Home") + pick("Shir Player lock screen", "Test the Shir Player lock screen", "Show tabs as icons", "Library tabs") +
         PHeader("Options and menus") + PNav("Song menu", "Choose which options appear in menus", "menu"))
 
     val playback = SettingsPageDef("playback", "Playback", "Buttons, speed, shuffle, fades, sleep", ic.PlayCircle,
@@ -469,7 +486,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>): List<SettingsPageD
 
     val menu = raw.first { it.id == "menu" }
     val help = raw.first { it.id == "help" }
-    return listOf(general, interfacePage, playback, audio, scan, library, queues, resume, headset, notif, backup, advanced, menu, help)
+    return listOf(general, homeLauncher, interfacePage, playback, audio, scan, library, queues, resume, headset, notif, backup, advanced, menu, help)
 }
 
 // ------------------------------------------------------------------ screens

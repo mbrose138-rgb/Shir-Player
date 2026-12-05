@@ -96,7 +96,7 @@ private fun rootTransition(from: RootDest, to: RootDest): androidx.compose.anima
 fun LumaRoot(vm: MainViewModel) {
     val ctx = LocalContext.current
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val now by vm.engine.state.collectAsStateWithLifecycle()
+    val now by vm.nowBrief.collectAsStateWithLifecycle()
     val prompt by vm.engine.resumePrompt.collectAsStateWithLifecycle()
     val top = vm.stack.lastOrNull()
     val onPlayer = vm.tab == Tab.PLAYING && top == null
@@ -108,6 +108,8 @@ fun LumaRoot(vm: MainViewModel) {
         if (now2 - lastBack < 2000) (ctx as? Activity)?.finish()
         else { lastBack = now2; Toast.makeText(ctx, "Press Back again to exit", Toast.LENGTH_SHORT).show() }
     }
+    // As the launcher, Back on Home goes nowhere (there is nothing behind the home screen).
+    BackHandler(enabled = settings.useAsLauncher && vm.tab == Tab.HOME && top == null && vm.selection.isEmpty()) { }
     // Predictive back: while swiping back from a page the page shrinks a little, so you can see where you're going.
     var backProgress by remember { mutableStateOf(0f) }
     androidx.activity.compose.PredictiveBackHandler(enabled = vm.selection.isNotEmpty() || vm.stack.isNotEmpty() || vm.tab != Tab.HOME || (vm.tab == Tab.PLAYING && vm.showQueues)) { events ->
@@ -156,6 +158,7 @@ fun LumaRoot(vm: MainViewModel) {
                 Screen.Equalizer -> EqualizerScreen(vm)
                 Screen.Search -> SearchScreen(vm)
                 Screen.Stats -> StatsScreen(vm)
+                Screen.Apps -> AppsScreen(vm)
                 null -> when (d.tab) {
                     Tab.PLAYING -> PlayingTab(vm)
                     Tab.LIBRARY -> LibraryScreen(vm)
@@ -175,8 +178,9 @@ fun LumaRoot(vm: MainViewModel) {
                     }
                 }
             }
+            androidx.compose.animation.AnimatedVisibility(settings.useAsLauncher && settings.dockEnabled && vm.tab == Tab.HOME && top == null) { LauncherDock(vm) }
             androidx.compose.animation.AnimatedVisibility(
-                visible = !onPlayer && now.track != null,
+                visible = !onPlayer && now.key != null,
                 enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(300)) { it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
                 exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(300)) { it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
             ) { MiniPlayer(vm) }

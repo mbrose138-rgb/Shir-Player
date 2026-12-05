@@ -31,6 +31,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -54,12 +55,16 @@ sealed interface Screen {
     data object Equalizer : Screen
     data object Search : Screen
     data object Stats : Screen
+    data object Apps : Screen
 }
 
 enum class StatPeriod { TODAY, WEEK, MONTH, YEAR, ALL }
 
 
 @OptIn(ExperimentalCoroutinesApi::class)
+/** Just which song and whether it plays: changes rarely, unlike the position (ticks twice a second). */
+data class NowBrief(val key: String? = null, val isPlaying: Boolean = false)
+
 /** Something the Undo bar can take back. */
 class UndoItem(val text: String, val run: () -> Unit)
 
@@ -67,6 +72,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     internal val c = (app as LumaApp).container
     val engine = c.engine
     private val started = SharingStarted.WhileSubscribed(5_000)
+    /** Lists and the root watch this instead of the full player state, so they don't redraw on every position tick. */
+    val nowBrief: StateFlow<NowBrief> by lazy {
+        engine.state.map { NowBrief(it.track?.key, it.isPlaying) }.distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.Eagerly, NowBrief())
+    }
 
     val settings: StateFlow<AppSettings> = c.settings.flow.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
@@ -101,6 +111,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (settings.value.lastTab != st) updateSettings { it.copy(lastTab = st) }
     }
     fun open(s: Screen) { stack.add(s) }
+    /** Home button pressed while Shir Player is the launcher: close everything and show Your Mix. */
+    fun goHome() { selection.clear(); stack.clear(); tab = Tab.HOME }
     fun back(): Boolean = when {
         selection.isNotEmpty() -> { selection.clear(); true }
         stack.isNotEmpty() -> { stack.removeAt(stack.lastIndex); true }
