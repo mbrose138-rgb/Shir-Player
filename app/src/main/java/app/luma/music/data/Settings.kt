@@ -138,6 +138,16 @@ data class AppSettings(
     val showPlayCounts: Boolean = true,
     /** Each song in its own rounded card (Pixel Player look); off = flat rows. */
     val songCards: Boolean = true,
+    /** Shir Player as the phone's home screen: clock on Home, app dock, Home button returns to Your Mix. */
+    val useAsLauncher: Boolean = false,
+    /** Apps pinned to the launcher dock, as "package/activity" (max 4). */
+    val dockApps: List<String> = emptyList(),
+    val dockEnabled: Boolean = true,
+    val dockShowAppsButton: Boolean = true,
+    /** Launcher clock: song title under the time, battery level, tap to open the alarm app. */
+    val clockShowSong: Boolean = true,
+    val clockShowBattery: Boolean = true,
+    val clockTapOpensAlarm: Boolean = true,
     /** Player gestures and layout (Pixel Player style). */
     val swipeDownClosesPlayer: Boolean = true,
     val swipeArtChangesSong: Boolean = true,
