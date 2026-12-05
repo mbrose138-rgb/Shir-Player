@@ -20,7 +20,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 makes Compose much faster than the debug build (no debug checks, optimised library code).
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Signed with the debug key so CI output installs; replace with a real keystore for distribution.
             signingConfig = signingConfigs.getByName("debug")
         }
@@ -61,6 +63,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.service)
     implementation(libs.androidx.activity.compose)
+    // Installs the Compose libraries' startup/scroll profiles on sideloaded APKs, so code is pre-compiled
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
