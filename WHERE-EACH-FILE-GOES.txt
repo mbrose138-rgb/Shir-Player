@@ -1,0 +1,20 @@
+Upload each file into this folder of the Shir-Player repo on GitHub
+(open the folder, then Add file > Upload files). Replace the old file.
+
+build.yml            ->  .github/workflows/
+build.gradle.kts     ->  app/
+proguard-rules.pro   ->  app/                (new file)
+AndroidManifest.xml  ->  app/src/main/
+MainActivity.kt      ->  app/src/main/java/app/luma/music/
+Settings.kt          ->  app/src/main/java/app/luma/music/data/
+Components.kt        ->  app/src/main/java/app/luma/music/ui/
+HomeScreen.kt        ->  app/src/main/java/app/luma/music/ui/
+Launcher.kt          ->  app/src/main/java/app/luma/music/ui/   (new file)
+LibraryScreen.kt     ->  app/src/main/java/app/luma/music/ui/
+LumaRoot.kt          ->  app/src/main/java/app/luma/music/ui/
+MainViewModel.kt     ->  app/src/main/java/app/luma/music/ui/
+SettingsScreen.kt    ->  app/src/main/java/app/luma/music/ui/
+TrackList.kt         ->  app/src/main/java/app/luma/music/ui/
+
+Do NOT upload this .txt file.
+Tip: do the 8 files for app/src/main/java/app/luma/music/ui/ together in one upload.
