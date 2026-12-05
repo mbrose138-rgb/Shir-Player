@@ -19,13 +19,11 @@ val HOME_SECTIONS: List<Pair<String, String>> = listOf(
     "on_this_day" to "On this day",
     "forgotten" to "Forgotten favourites",
     "never" to "Never played",
-    "decades" to "Decades",
     "unfinished" to "Finish these albums",
     "folders" to "Folders",
     "top_songs" to "Top songs",
     "top_artists" to "Top artists",
     "stats" to "Listening stats",
-    "smart_mix" to "Smart Mix",
     "transitions" to "Transitions",
     "widget" to "Widget",
 )
@@ -76,8 +74,10 @@ data class HomeData(
 fun buildHomeData(rows: List<TrackRow>, s: AppSettings): HomeData {
     if (rows.isEmpty()) return HomeData()
     val n = s.shelfSize.coerceIn(4, 30)
-    val top = rows.filter { (it.playsTotal ?: 0) > 0 }.sortedByDescending { it.playsTotal }.take(40)
-    val mix = (top + rows.shuffled().take(50)).distinctBy { it.track.key }.take(50).shuffled()
+    // Audiobook mode: long files stay out of the mix
+    val music = if (s.audiobookMinutes > 0) rows.filter { it.track.durationMs < s.audiobookMinutes * 60_000L } else rows
+    val top = music.filter { (it.playsTotal ?: 0) > 0 }.sortedByDescending { it.playsTotal }.take(40)
+    val mix = (top + music.shuffled().take(50)).distinctBy { it.track.key }.take(50).shuffled()
     val artists = artistsOf(rows)
     val albums = albumsOf(rows)
     val topArtists = artists.filter { it.plays > 0 && it.name.isNotEmpty() }.sortedByDescending { it.plays }.take(n)

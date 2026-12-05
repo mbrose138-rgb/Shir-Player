@@ -65,12 +65,13 @@ import app.luma.music.data.db.TrackEntity
 private data class RootDest(val depth: Int, val top: Screen?, val tab: Tab?)
 
 /** Everything slides: pages push in from the right and pop back out; the player slides up from the bottom and down again; tabs slide sideways. */
-private fun rootTransition(from: RootDest, to: RootDest, plain: Boolean = false): androidx.compose.animation.ContentTransform {
-    // Battery saver Home: no slide animations
-    if (plain) return androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-    val ms = 320
+/** speed: 0 = no animation, 1 = quick slide only (cheap on slow phones), 2 = normal slide + fade. */
+private fun rootTransition(from: RootDest, to: RootDest, speed: Int = 1): androidx.compose.animation.ContentTransform {
+    if (speed <= 0) return androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+    val ms = if (speed == 1) 170 else 300
     val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(ms, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-    val fade = androidx.compose.animation.core.tween<Float>(ms)
+    // Quick mode skips the cross-fade: fading two full screens at once is what made transitions stutter.
+    val fade = androidx.compose.animation.core.tween<Float>(if (speed == 1) 0 else ms)
     fun h(i: (Int) -> Int) = androidx.compose.animation.slideInHorizontally(spec, i)
     fun ho(i: (Int) -> Int) = androidx.compose.animation.slideOutHorizontally(spec, i)
     return when {
@@ -121,6 +122,16 @@ fun LumaRoot(vm: MainViewModel) {
             if (vm.tab == Tab.PLAYING && vm.showQueues && vm.stack.isEmpty()) vm.showQueues = false else vm.back()
         } catch (c: kotlinx.coroutines.CancellationException) { backProgress = 0f; throw c }
     }
+    // Launcher option: no status or navigation bar on Home (swipe from the edge to show them briefly)
+    val onHomeRoot = vm.tab == Tab.HOME && top == null
+    LaunchedEffect(onHomeRoot, settings.hideSystemBarsOnHome, settings.useAsLauncher) {
+        val act = ctx as? Activity ?: return@LaunchedEffect
+        val bars = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
+        if (onHomeRoot && settings.useAsLauncher && settings.hideSystemBarsOnHome) {
+            bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+    }
     // Battery saver Home: below the chosen level and not charging, skip animations and blur
     LaunchedEffect(settings.batterySaverHome, settings.batterySaverPercent) {
         while (true) {
@@ -155,7 +166,7 @@ fun LumaRoot(vm: MainViewModel) {
     }) {
         androidx.compose.animation.AnimatedContent(
             targetState = RootDest(vm.stack.size, top, if (top == null) vm.tab else null),
-            transitionSpec = { rootTransition(initialState, targetState, vm.lowPower) },
+            transitionSpec = { rootTransition(initialState, targetState, if (vm.lowPower) 0 else settings.animationSpeed) },
             label = "screens",
         ) { d ->
             when (val sc = d.top) {

@@ -394,6 +394,24 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
             PAction("Help and info", "What's new, our commitment, licences") { vm.open(Screen.Help) },
         )),
         SettingsPageDef("homesections", "Home sections", "", Icons.Rounded.Home, sectionSwitches),
+        SettingsPageDef("extras", "Extras", "", Icons.Rounded.Home, listOf<Pref>(
+            PChoice("Screen animations", listOf("Off", "Quick", "Normal"), s.animationSpeed.coerceIn(0, 2),
+                listOf("Screens switch instantly", "Short slide, no fade: smooth on slow phones", "Longer slide with fade")) { i -> u { it.copy(animationSpeed = i) } },
+            PSwitch("Skip folders with .nomedia", "Folders holding a .nomedia file (voice notes, app sounds) stay out of the library", s.skipNomedia) { v -> u { it.copy(skipNomedia = v) } },
+            PSwitch("Folder artwork", "Use cover.jpg or folder.jpg from the song's folder when the song has no artwork", s.folderArtwork) { v -> u { it.copy(folderArtwork = v) } },
+            PChoice("Audiobook mode", listOf("Off", "Files over 20 min", "Files over 30 min", "Files over 60 min"), listOf(0, 20, 30, 60).indexOf(s.audiobookMinutes).coerceAtLeast(0),
+                listOf(null, "Long files stay out of Shuffle all, moods and Your Mix, and always remember their position", null, null)) { i ->
+                val m = listOf(0, 20, 30, 60)[i]
+                u { it.copy(audiobookMinutes = m, resume = if (m > 0) it.resume.copy(enabled = true, minTrackDurationMs = minOf(it.resume.minTrackDurationMs, m * 60_000L)) else it.resume) }
+            },
+            PSwitch("Hide status and navigation bars on Home", "Launcher mode: full-screen Home. Swipe from the edge to show them for a moment", s.hideSystemBarsOnHome) { v -> u { it.copy(hideSystemBarsOnHome = v) } },
+            PSwitch("Large lock screen buttons", "Bigger play and skip buttons on the Shir Player lock screen", s.lockScreenLargeButtons) { v -> u { it.copy(lockScreenLargeButtons = v) } },
+        ) + devices.filter { !it.name.startsWith("__") && it.name != "Phone speaker" }.map { d ->
+            PChoice("Play when ${d.name} connects", listOf("Nothing (normal resume)") + startupLists.map { it.name },
+                (startupLists.indexOfFirst { it.id == s.devicePlaylists[d.name] } + 1).coerceAtLeast(0)) { i ->
+                u { it.copy(devicePlaylists = if (i == 0) it.devicePlaylists - d.name else it.devicePlaylists + (d.name to startupLists[i - 1].id)) }
+            }
+        }),
     )
     return arrangeLikeMusicolet(raw)
 }
@@ -425,7 +443,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>): List<SettingsPageD
         })
 
     val homeLauncher = SettingsPageDef("home", "Home & launcher", "Home sections, launcher, clock, night mode", ic.Home,
-        listOf<Pref>(PHeader("Launcher")) + pick("Use as launcher", "Default home app", "All apps") +
+        listOf<Pref>(PHeader("Launcher")) + pick("Use as launcher", "Default home app", "All apps", "Hide status and navigation bars on Home") +
         PHeader("Clock") + pick("Song under the clock", "Battery next to the date", "Tap the clock to open alarms") +
         PHeader("Home sections") + pick("Edit Home", "Reset Home", "Lock Home layout") + pick(*HOME_SECTIONS.map { "Show ${it.second}" }.toTypedArray()) +
         PHeader("Section options") + pick("Items per shelf", "Album of the day comes from", "Forgotten favourites: not played for") +
@@ -435,7 +453,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>): List<SettingsPageD
         listOf<Pref>(PHeader("Look")) + pick("Theme", "Colour theme", "Now Playing background", "Blur strength", "Background dimming",
             "Colour the player from artwork", "Progress bar", "Artwork shape in player", "Player buttons bar", "Swipe down to close the player", "Swipe the artwork to change song", "Vibrate on play, skip and long press", "Keep screen on in player", "Volume slider in player") +
         PHeader("Lists") + pick("Show artwork in lists", "Song cards", "Show play counts in song lists", "Compact lists", "Album grid columns") +
-        PHeader("Tabs and Home") + pick("Shir Player lock screen", "Test the Shir Player lock screen", "Show tabs as icons", "Library tabs") +
+        PHeader("Tabs and Home") + pick("Screen animations", "Shir Player lock screen", "Large lock screen buttons", "Test the Shir Player lock screen", "Show tabs as icons", "Library tabs") +
         PHeader("Options and menus") + PNav("Song menu", "Choose which options appear in menus", "menu"))
 
     val playback = SettingsPageDef("playback", "Playback", "Buttons, speed, shuffle, fades, sleep", ic.PlayCircle,
@@ -454,7 +472,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>): List<SettingsPageD
 
     val scan = SettingsPageDef("scan", "Scan library", "Excluded folders, short songs, when to scan", ic.Refresh,
         listOf<Pref>(PHeader("When to scan")) + pick("Only scan when I ask") + starts("Rescan music now") + starts("Scanning") + pick("Force full rescan") +
-        PHeader("What to include") + pick("Ignore files shorter than", "Include non-music audio") +
+        PHeader("What to include") + pick("Ignore files shorter than", "Include non-music audio", "Skip folders with .nomedia", "Folder artwork") +
         PHeader("Folders") + pick("Excluded folders"))
 
     val library = SettingsPageDef("library", "Song library and tags", "Scanning, folders, tags, lyrics", ic.LibraryMusic,
@@ -470,13 +488,17 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>): List<SettingsPageD
 
     val resume = SettingsPageDef("resume", "Resume and play count", "Song positions, what counts as a play", ic.History,
         listOf<Pref>(PHeader("Resume position")) + pick("Remember position in each song", "Only for songs longer than", "Resume without asking",
-            "Save position every", "Forget position this close to the end") +
+            "Save position every", "Forget position this close to the end", "Audiobook mode") +
         PHeader("Play count") + pick("A play counts after", "Share of the song", "Listening time"))
 
     val headset = SettingsPageDef("headset", "Headset, Bluetooth and speakers", "Button clicks, plugging in", ic.Headphones,
         listOf<Pref>(PHeader("Earphone buttons")) + pick("Double click", "Triple click", "Time between clicks") +
         PHeader("Connecting and disconnecting") + pick("Pause when disconnected", "Resume when Bluetooth connects", "Resume when aux connects",
-            "Resume only if paused by the disconnection"))
+            "Resume only if paused by the disconnection") +
+        PHeader("Playlist for each device") + starts("Play when ").ifEmpty { listOf<Pref>(PCustom("Play when (none yet)") {
+            Text("Connect your Bluetooth headphones or speaker once; it then appears here so you can give it a playlist.",
+                Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }) })
 
     val notif = SettingsPageDef("notification", "Notification and widgets", "Notification buttons, widget look", ic.Notifications,
         listOf<Pref>(PHeader("Notification")) + pick("Notification button 1", "Notification button 2", "Notification button 3", "Notification background", "Close button", "Share artwork with the system") +

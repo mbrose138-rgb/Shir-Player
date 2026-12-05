@@ -90,7 +90,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Worked out once per library/settings change on a background thread and shared, so Home and the
     // Library tabs don't redo it every time you swipe to them (that was the slow tab swiping).
     private fun <K> settingsKey(f: (AppSettings) -> K) = settings.map(f).distinctUntilChanged()
-    val homeData: StateFlow<HomeData> = combine(library, settingsKey { Triple(it.shelfSize, it.albumOfDaySource, it.forgottenMonths) }) { rows, _ ->
+    val homeData: StateFlow<HomeData> = combine(library, settingsKey { listOf(it.shelfSize, it.albumOfDaySource, it.forgottenMonths, it.audiobookMinutes) }) { rows, _ ->
         buildHomeData(rows, settings.value)
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, HomeData())
     val songsSorted: StateFlow<List<TrackRow>> = combine(library, settingsKey { listOf(it.songSort, it.songSortReverse, it.ignoreArticlesInSort) }) { rows, _ ->
@@ -102,6 +102,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val artistsSorted: StateFlow<List<ArtistInfo>> = combine(library, settingsKey { listOf(it.artistSort, it.artistSortReverse, it.artistSeparators) }) { rows, _ ->
         val st = settings.value; sortArtists(artistsOf(rows), st.artistSort, st.artistSortReverse)
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        // A device with its own playlist (Settings → Headset) starts that playlist when it connects
+        engine.onDeviceConnected = { name -> settings.value.devicePlaylists[name]?.let { playPlaylist(it) } }
+        // Folder artwork lookup: which folder each album lives in
+        viewModelScope.launch { library.collect { rows -> FolderArt.folders = rows.associate { it.track.albumId to it.track.folder } } }
+        viewModelScope.launch { settings.collect { FolderArt.enabled = it.folderArtwork } }
+    }
 
     val playlists: StateFlow<List<PlaylistEntity>> = c.db.playlists().observePlaylists().stateIn(viewModelScope, started, emptyList())
     val playlistCounts: StateFlow<Map<Long, Int>> = c.db.playlists().observeCounts()
@@ -155,11 +163,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val prefs = getApplication<Application>().getSharedPreferences("startup", android.content.Context.MODE_PRIVATE)
         if (kotlin.math.abs(prefs.getLong("boot", 0) - boot) < 60_000) return@launch // already done this boot
         prefs.edit().putLong("boot", boot).apply()
+        playPlaylist(s.startupPlaylistId)
+    }
+
+    /** Plays a saved playlist from the start (start-up playlist, device playlists). */
+    fun playPlaylist(id: Long) = viewModelScope.launch {
         val rows = library.first { it.isNotEmpty() }
-        val keys = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.db.playlists().items(s.startupPlaylistId) }.map { it.trackKey }
+        val keys = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.db.playlists().items(id) }.map { it.trackKey }
         val byKey = rows.associateBy { it.track.key }
         val list = keys.mapNotNull { byKey[it]?.track }
-        if (list.isNotEmpty()) play(playlists.value.firstOrNull { it.id == s.startupPlaylistId }?.name ?: "Start-up playlist", list, 0)
+        if (list.isNotEmpty()) play(playlists.value.firstOrNull { it.id == id }?.name ?: "Playlist", list, 0)
     }
 
     /** Home button pressed while Shir Player is the launcher: close everything and show Your Mix. */
@@ -188,6 +201,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- library UI state ----------
     var libraryPage by mutableStateOf(0)
     val selection = mutableStateListOf<String>()
+    /** Albums/artists picked in multi-select ("ALBUM|key"); their songs are in [selection]. */
+    val selectedGroups = mutableStateListOf<String>()
+    fun groupSelected(kind: ListKind, id: String) = "${kind.name}|$id" in selectedGroups
+    fun toggleGroup(kind: ListKind, id: String) {
+        val tag = "${kind.name}|$id"
+        val keys = tracksFor(kind, id, library.value).map { it.track.key }
+        if (tag in selectedGroups) { selectedGroups.remove(tag); val gone = keys.toHashSet(); selection.removeAll { it in gone } }
+        else { selectedGroups.add(tag); val have = selection.toHashSet(); keys.forEach { if (have.add(it)) selection.add(it) } }
+    }
     var scanning by mutableStateOf(false)
     var lastScan by mutableStateOf<ScanResult?>(null)
     var message by mutableStateOf<String?>(null)
@@ -267,6 +289,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Tap on a song inside a list named [source]: that list becomes (or returns to) its own queue. */
     fun play(source: String, list: List<TrackEntity>, index: Int) = engine.playFrom(source, list, index)
     fun shuffle(source: String, list: List<TrackEntity>) = engine.playFrom(source, list, 0, shuffle = true)
+    /** Audiobook mode: drops files longer than the set length (used by Shuffle all and mood shuffles). */
+    fun musicOnly(list: List<TrackEntity>): List<TrackEntity> {
+        val m = settings.value.audiobookMinutes
+        return if (m <= 0) list else list.filter { it.durationMs < m * 60_000L }.ifEmpty { list }
+    }
     fun playNext(list: List<TrackEntity>) { engine.playNext(list); message = "${list.size} to play next" }
     fun addToQueue(list: List<TrackEntity>) { engine.addToQueue(list); message = "${list.size} added to queue" }
     fun removeFromQueueUndoable(i: Int) {

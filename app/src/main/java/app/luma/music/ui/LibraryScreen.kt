@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Folder
@@ -104,7 +105,9 @@ fun LibraryScreen(vm: MainViewModel) {
         chipRow.animateScrollToItem((pager.currentPage - 1).coerceAtLeast(0))
     }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        if (vm.selection.isNotEmpty() && pages.getOrNull(pager.currentPage) == "Songs") SelectionBar(vm, rows)
+        // Multi-select works on Songs, Albums and Artists (long-press a tile)
+        LaunchedEffect(vm.selection.isEmpty()) { if (vm.selection.isEmpty()) vm.selectedGroups.clear() }
+        if (vm.selection.isNotEmpty()) SelectionBar(vm, rows)
         if (vm.scanning) PixelProgressBar(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.Rounded.MoreVert, "Settings") { vm.open(Screen.Settings) }
@@ -190,7 +193,7 @@ private fun SongsPage(vm: MainViewModel, rows: List<TrackRow>) {
     TrackList(vm, sorted, "All songs", quickSearch = false, header = {
         item {
             SortHeader("${rows.size} songs", SongSort.entries, st.songSort, st.songSortReverse, { it.label() }, { o, r -> vm.updateSettings { it.copy(songSort = o, songSortReverse = r) } },
-                leading = { PillButton("Shuffle ${rows.size}", Icons.Rounded.Shuffle, false) { vm.shuffle("All songs", sorted.map { it.track }) } })
+                leading = { PillButton("Shuffle ${rows.size}", Icons.Rounded.Shuffle, false) { vm.shuffle("All songs", vm.musicOnly(sorted.map { it.track })) } })
         }
     })
 }
@@ -254,23 +257,33 @@ fun AlbumCollection(vm: MainViewModel, albums: List<AlbumInfo>, grid: Boolean, m
     if (grid) LazyVerticalGrid(
         if (cols.albumGridColumns >= 2) GridCells.Fixed(cols.albumGridColumns) else GridCells.Adaptive(minSize = 108.dp), modifier, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 144.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) { items(albums, key = { it.key }) { a -> AlbumTile(a) { open(a) } } }
-    else LazyColumn(modifier, contentPadding = ListBottomPadding) { items(albums, key = { it.key }) { a -> AlbumRow(a) { open(a) } } }
+    ) { items(albums, key = { it.key }) { a -> AlbumTile(a, vm.groupSelected(ListKind.ALBUM, a.key), { vm.toggleGroup(ListKind.ALBUM, a.key) }) { if (vm.selection.isNotEmpty()) vm.toggleGroup(ListKind.ALBUM, a.key) else open(a) } } }
+    else LazyColumn(modifier, contentPadding = ListBottomPadding) { items(albums, key = { it.key }) { a -> AlbumRow(a, vm.groupSelected(ListKind.ALBUM, a.key), { vm.toggleGroup(ListKind.ALBUM, a.key) }) { if (vm.selection.isNotEmpty()) vm.toggleGroup(ListKind.ALBUM, a.key) else open(a) } } }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun AlbumTile(a: AlbumInfo, onClick: () -> Unit) {
-    Column(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick)) {
-        Artwork(a.art, shape = MaterialTheme.shapes.medium, fallback = Icons.Rounded.Album)
+fun AlbumTile(a: AlbumInfo, selected: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Column(Modifier.clip(MaterialTheme.shapes.medium).combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)) {
+        Box {
+            Artwork(a.art, shape = MaterialTheme.shapes.medium, fallback = Icons.Rounded.Album)
+            if (selected) SelectedMark(Modifier.align(Alignment.TopEnd).padding(6.dp))
+        }
         Text(a.name, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text("${a.artist} · ${a.count}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun AlbumRow(a: AlbumInfo, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Artwork(a.art, size = 46.dp, fallback = Icons.Rounded.Album)
+fun AlbumRow(a: AlbumInfo, selected: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            Artwork(a.art, size = 46.dp, fallback = Icons.Rounded.Album)
+            if (selected) SelectedMark(Modifier.align(Alignment.BottomEnd))
+        }
         Column(Modifier.padding(start = 10.dp)) {
             Text(a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(a.artist, "${a.count} songs", a.year.takeIf { it > 0 }?.toString()).joinToString(" · "),
@@ -328,8 +341,14 @@ private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(artistsShown, key = { it.name }) { a ->
-                Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { open(a) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    InitialsAvatar(a.name.ifEmpty { "?" }, size = null, art = a.art)
+                val sel = vm.groupSelected(ListKind.ARTIST, a.name)
+                Column(Modifier.clip(MaterialTheme.shapes.medium).background(if (sel) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                    .combinedClickable(onClick = { if (vm.selection.isNotEmpty()) vm.toggleGroup(ListKind.ARTIST, a.name) else open(a) },
+                        onLongClick = { vm.toggleGroup(ListKind.ARTIST, a.name) }), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box {
+                        InitialsAvatar(a.name.ifEmpty { "?" }, size = null, art = a.art)
+                        if (sel) SelectedMark(Modifier.align(Alignment.TopEnd).padding(6.dp))
+                    }
                     Text(a.name.ifEmpty { "Unknown artist" }, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${a.songs} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -337,8 +356,14 @@ private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
         } else LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
             if (artistsShown.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
             items(artistsShown, key = { it.name }) { a ->
-                Row(Modifier.fillMaxWidth().clickable { open(a) }.padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    InitialsAvatar(a.name.ifEmpty { "?" }, art = a.art)
+                val sel = vm.groupSelected(ListKind.ARTIST, a.name)
+                Row(Modifier.fillMaxWidth().background(if (sel) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                    .combinedClickable(onClick = { if (vm.selection.isNotEmpty()) vm.toggleGroup(ListKind.ARTIST, a.name) else open(a) },
+                        onLongClick = { vm.toggleGroup(ListKind.ARTIST, a.name) }).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        InitialsAvatar(a.name.ifEmpty { "?" }, art = a.art)
+                        if (sel) SelectedMark(Modifier.align(Alignment.BottomEnd))
+                    }
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(a.name.ifEmpty { "Unknown artist" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${a.songs} songs · ${a.albums} albums · ${"%.0f".format(a.share * 100)}% of plays", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -488,4 +513,12 @@ private fun PlaylistsPage(vm: MainViewModel) {
         }
     }
     if (creating) TextPrompt("New playlist", "", { creating = false }) { vm.createPlaylist(it, emptyList()) }
+}
+
+
+/** Small tick shown on a selected album or artist. */
+@Composable
+private fun SelectedMark(modifier: Modifier = Modifier) {
+    Icon(Icons.Rounded.CheckCircle, "Selected", modifier.size(22.dp).background(MaterialTheme.colorScheme.surface, CircleShape),
+        tint = MaterialTheme.colorScheme.primary)
 }

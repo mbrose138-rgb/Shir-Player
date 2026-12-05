@@ -242,7 +242,7 @@ fun HomeScreen(vm: MainViewModel) {
                 if (mix.size >= 3) item(key = "collage") { Collage(mix.take(3)) { vm.play("Your Mix", mix.map { it.track }, it) } }
                 item(key = "quick") {
                     LazyRow(Modifier.padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item { QuickChip(Icons.Rounded.Shuffle, "Shuffle all") { vm.shuffle("All songs", rows.map { it.track }) } }
+                        item { QuickChip(Icons.Rounded.Shuffle, "Shuffle all") { vm.shuffle("All songs", vm.musicOnly(rows.map { it.track })) } }
                         item { QuickChip(Icons.Rounded.Favorite, "Favourites") { vm.open(Screen.Detail(ListKind.FAVOURITES, "", "Favourites")) } }
                         item { QuickChip(Icons.Rounded.NewReleases, "Recently added") { vm.open(Screen.Detail(ListKind.RECENTLY_ADDED, "", "Recently added")) } }
                         item { QuickChip(Icons.Rounded.History, "History") { vm.open(Screen.Detail(ListKind.RECENTLY_PLAYED, "", "Recently played")) } }
@@ -347,7 +347,7 @@ fun HomeScreen(vm: MainViewModel) {
                     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(hd.moods, key = { it.first }) { (g, _) ->
                             Surface(shape = CircleShape, color = cs.surfaceContainerHigh, modifier = Modifier.clip(CircleShape).combinedClickable(
-                                onClick = { vm.shuffle(g, rows.filter { it.track.genre.trim() == g }.map { it.track }) },
+                                onClick = { vm.shuffle(g, vm.musicOnly(rows.filter { it.track.genre.trim() == g }.map { it.track })) },
                                 onLongClick = { vm.open(Screen.Detail(ListKind.GENRE, rows.firstOrNull { it.track.genre.trim() == g }?.track?.genre ?: g, g)) })) {
                                 Text(g, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
                             }
@@ -388,18 +388,6 @@ fun HomeScreen(vm: MainViewModel) {
             "forgotten" -> if (hd.forgotten.isNotEmpty()) songShelf(id, "Forgotten favourites", null, hd.forgotten, threeUp, vm, editHome) { l, i -> menu = songsMenu("Forgotten", l, i) }
             "never" -> if (hd.never.isNotEmpty()) songShelf(id, "Never played", "${hd.counts.songs - rows.count { (it.playsTotal ?: 0) > 0 }} songs", hd.never, threeUp, vm, editHome,
                 onMore = { vm.open(Screen.Detail(ListKind.NEVER_PLAYED, "", "Never played")) }) { l, i -> menu = songsMenu("Never played", l, i) }
-            "decades" -> if (hd.decades.isNotEmpty()) {
-                item(key = "h_$id") { HomeHeader("Decades", "tap to shuffle", onLongClick = editHome) }
-                item(key = id) {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(hd.decades, key = { it.first }) { (d, n) ->
-                            Surface(onClick = { vm.shuffle("${d}s", rows.filter { it.track.year / 10 * 10 == d }.map { it.track }) }, shape = CircleShape, color = cs.surfaceContainerHigh) {
-                                Text("${if (d >= 2000) d else d % 100}s · $n", Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-                    }
-                }
-            }
             "unfinished" -> if (hd.unfinished.isNotEmpty()) {
                 item(key = "h_$id") { HomeHeader("Finish these albums", onLongClick = editHome) }
                 items(hd.unfinished.take(3), key = { "u_" + it.album.key }) { u ->
@@ -501,7 +489,6 @@ fun HomeScreen(vm: MainViewModel) {
                     }
                 }
             }
-            "smart_mix" -> if (homeSt.showHomeSmartMix) item(key = id) { SmartMixCard(vm, rows) }
             "transitions" -> if (homeSt.showHomeTransitions) item(key = id) { TransitionsCard(vm) }
             "widget" -> if (homeSt.useAsLauncher) {
                 item(key = "h_$id") { HomeHeader("Widget", onLongClick = editHome) }

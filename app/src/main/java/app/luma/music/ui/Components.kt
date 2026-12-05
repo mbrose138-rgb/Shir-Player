@@ -112,8 +112,11 @@ fun Artwork(
     Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
         Icon(fallback, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             modifier = Modifier.fillMaxSize(0.42f))
+        // No embedded art: fall back to cover.jpg / folder.jpg in the song's folder
+        var alt by remember(model) { mutableStateOf<Any?>(null) }
         if (model != null) AsyncImage(
-            model = ImageRequest.Builder(ctx).data(model).size(px).crossfade(size == null || size > 100.dp).allowRgb565(size != null && size <= 100.dp).build(),
+            model = ImageRequest.Builder(ctx).data(alt ?: model).size(px).crossfade(size == null || size > 100.dp).allowRgb565(size != null && size <= 100.dp).build(),
+            onError = { if (alt == null) FolderArt.find(model)?.let { alt = it } },
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -439,3 +442,28 @@ fun <T> rememberBg(key: Any?, initial: T, calc: () -> T): T =
     androidx.compose.runtime.produceState(initial, key) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { calc() }
     }.value
+
+
+/** Folder artwork (cover.jpg, folder.jpg, front.jpg, album.jpg, .png) for albums with no embedded art. */
+object FolderArt {
+    @Volatile var enabled: Boolean = true
+    /** MediaStore album id to the folder of one of its songs; filled when the library loads. */
+    @Volatile var folders: Map<Long, String> = emptyMap()
+    private val found = java.util.concurrent.ConcurrentHashMap<Long, Any>()
+    private val names = listOf("cover", "folder", "front", "album", "albumart", "albumartsmall")
+
+    fun find(model: Any?): java.io.File? {
+        if (!enabled) return null
+        val id = model?.toString()?.takeIf { it.startsWith("content://media/external/audio/albumart/") }?.substringAfterLast('/')?.toLongOrNull() ?: return null
+        found[id]?.let { return it as? java.io.File }
+        val dir = folders[id]?.let { java.io.File(it) }
+        val file = try {
+            dir?.listFiles()?.firstOrNull { f ->
+                val n = f.name.lowercase(); val base = n.substringBeforeLast('.'); val ext = n.substringAfterLast('.', "")
+                base in names && ext in setOf("jpg", "jpeg", "png", "webp")
+            }
+        } catch (_: Exception) { null }
+        found[id] = file ?: false
+        return file
+    }
+}
