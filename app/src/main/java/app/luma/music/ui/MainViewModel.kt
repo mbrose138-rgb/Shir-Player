@@ -143,7 +143,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         get() = playerShown
         set(v) {
             if (v) { playerClosedBySwipe = false; playerShown = true }
-            else if (playerShown) { playerShown = false; showQueues = false }
+            else if (playerShown) { playerShown = false; showQueues = false; openedQueueId = null }
         }
     /** Tabs visited, so Back can return to the previous one (Musicolet 5.6). */
     private val tabHistory = ArrayList<Tab>()
@@ -245,7 +245,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         showWelcome = false
         viewModelScope.launch {
             c.settings.update { it.copy(onboardingDone = true, excludedFolders = it.excludedFolders + off) }
-            if (off.isNotEmpty()) rescan(show = false, full = true)
+            if (off.isNotEmpty()) {
+                // The first scan may still be running: wait for it, then scan again without the unticked folders
+                while (scanning) kotlinx.coroutines.delay(200)
+                rescan(show = false, full = true)
+            }
         }
     }
     var message by mutableStateOf<String?>(null)

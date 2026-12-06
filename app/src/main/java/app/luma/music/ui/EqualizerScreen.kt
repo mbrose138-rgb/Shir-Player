@@ -3,7 +3,8 @@ package app.luma.music.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -298,17 +299,31 @@ private fun EqCurve(eq: EqState, luma: Boolean, vm: MainViewModel) {
                 }
                 .pointerInput(luma, eq.enabled) {
                     if (!eq.enabled) return@pointerInput
-                    var at = Offset.Zero
-                    detectDragGestures(
-                        onDragStart = { p -> at = p; dragging = nearest(current, p, size.width.toFloat(), size.height.toFloat(), pad, minDb, maxDb, touch) },
-                        onDragEnd = { if (dragging >= 0) vm.engine.eq.commit(); dragging = -1 },
-                        onDragCancel = { if (dragging >= 0) vm.engine.eq.commit(); dragging = -1 },
-                    ) { change, d ->
-                        if (dragging < 0) return@detectDragGestures
-                        change.consume(); at += d
+                    // Dragging a dot moves it; a drag that doesn't start on a dot scrolls the page as usual,
+                    // and taps are left for adding / removing dots.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
                         val w = size.width.toFloat(); val h = size.height.toFloat()
-                        val db = maxDb - (at.y - pad) / (h - 2 * pad) * (maxDb - minDb)
-                        vm.engine.eq.movePoint(dragging, hzOf(at.x, w).toInt(), (db * 100).toInt(), persist = false)
+                        val i = nearest(current, down.position, w, h, pad, minDb, maxDb, touch)
+                        if (i < 0) return@awaitEachGesture
+                        // Where on the dot the finger landed, so the dot doesn't jump to the fingertip
+                        val b0 = current.bands[i]
+                        val gx = down.position.x - xOf(b0.centerHz.toDouble(), w)
+                        val gy = down.position.y - (pad + (maxDb - b0.levelMb / 100f) / (maxDb - minDb) * (h - 2 * pad))
+                        var moved = false
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            if (!moved && (ch.position - down.position).getDistance() < viewConfiguration.touchSlop / 2) continue
+                            if (!moved) { moved = true; dragging = i }
+                            ch.consume()
+                            val db = maxDb - (ch.position.y - gy - pad) / (h - 2 * pad) * (maxDb - minDb)
+                            // Sideways only once the finger has clearly moved sideways, so an up/down drag keeps its frequency
+                            val hz = if (abs(ch.position.x - down.position.x) > touch) hzOf(ch.position.x - gx, w).toInt() else b0.centerHz
+                            vm.engine.eq.movePoint(i, hz, (db * 100).toInt(), persist = false)
+                        }
+                        if (moved) { vm.engine.eq.commit(); dragging = -1 }
                     }
                 }) {
                 val w = size.width; val h = size.height

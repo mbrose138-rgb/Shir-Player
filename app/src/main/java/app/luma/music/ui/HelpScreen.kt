@@ -20,6 +20,7 @@ import app.luma.music.BuildConfig
 
 private val WHATS_NEW = listOf(
     "0.4" to listOf(
+        "Fixes from a full bug check: queue page taps, smoother swipe-down, song positions no longer wiped by quick skips, equaliser dragging, scans after changing reading settings",
         "Now Playing opens instantly with its artwork and colours",
         "Swipe Now Playing down: it follows your finger and closes the moment you let go",
         "Closing Now Playing returns to the page you opened it from",

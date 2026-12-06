@@ -66,9 +66,13 @@ class MediaScanner(private val context: Context, private val db: LumaDatabase) {
      * only saves songs that are new or whose file changed since last time, which is much quicker.
      */
     suspend fun scan(settings: AppSettings, full: Boolean = true, onProgress: (Int, Int) -> Unit = { _, _ -> }): ScanResult = withContext(Dispatchers.IO) {
+        // Settings that change how songs are read: when one of them changed since last time, read everything once
+        val prefs = context.getSharedPreferences("scan", android.content.Context.MODE_PRIVATE)
+        val sig = "${settings.titleFromFileName}|${settings.hideTagClutter}|${settings.skipNomedia}"
+        val readAll = full || prefs.getString("sig", null) != sig
         // key -> fingerprint of what's saved already, for the quick scan
         val known: Map<String, app.luma.music.data.db.TrackFingerprint> =
-            if (full) emptyMap() else db.tracks().fingerprints().associateBy { it.key }
+            if (readAll) emptyMap() else db.tracks().fingerprints().associateBy { it.key }
         val modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
         val cols = buildList {
             add(MediaStore.Audio.Media._ID); add(MediaStore.Audio.Media.DATA)
@@ -170,6 +174,7 @@ class MediaScanner(private val context: Context, private val db: LumaDatabase) {
         db.tracks().upsertAll(out.map { if (it.key in hiddenKeep) it.copy(hidden = true) else it })
         val gone = (before - now).toList()
         gone.chunked(500).forEach { db.tracks().markAbsent(it) }
+        prefs.edit().putString("sig", sig).apply()
         ScanResult(found = now.size, added = (now - before).size, removed = gone.size)
     }
 }

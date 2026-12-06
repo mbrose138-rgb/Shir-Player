@@ -217,22 +217,23 @@ fun NowPlayingScreen(vm: MainViewModel) {
     }
 
     // Swipe down: the player follows your finger, and is gone the moment you let go past the line
-    val dragY = remember { androidx.compose.animation.core.Animatable(0f) }
+    // (The touch handling sits outside the moving layer, so the finger and the player stay in step.)
+    var dragY by remember { mutableFloatStateOf(0f) }
     val dragScope = rememberCoroutineScope()
     val closeAt = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
     Box(Modifier.fillMaxSize()
-        .graphicsLayer { translationY = dragY.value }
-        .background(if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.surface else pc.background)
         .pointerInput(settings.swipeDownClosesPlayer) {
             if (!settings.swipeDownClosesPlayer) return@pointerInput
             detectVerticalDragGestures(
                 onDragEnd = {
-                    if (dragY.value > closeAt) { vm.playerClosedBySwipe = true; vm.playerOpen = false }
-                    else dragScope.launch { dragY.animateTo(0f, androidx.compose.animation.core.tween(150)) }
+                    if (dragY > closeAt) { vm.playerClosedBySwipe = true; vm.playerOpen = false }
+                    else dragScope.launch { androidx.compose.animation.core.animate(dragY, 0f, animationSpec = androidx.compose.animation.core.tween(150)) { v, _ -> dragY = v } }
                 },
-                onDragCancel = { dragScope.launch { dragY.snapTo(0f) } },
-            ) { change, dy -> change.consume(); dragScope.launch { dragY.snapTo((dragY.value + dy).coerceAtLeast(0f)) } }
-        }) {
+                onDragCancel = { dragY = 0f },
+            ) { change, dy -> change.consume(); dragY = (dragY + dy).coerceAtLeast(0f) }
+        }
+        .graphicsLayer { translationY = dragY }
+        .background(if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.surface else pc.background)) {
         // Blurred artwork background (Musicolet 6.11): centre-cropped, blurred, dimmed
         if (bgMode == app.luma.music.data.PlayerBackground.BLURRED_ARTWORK && t != null) {
             coil.compose.AsyncImage(

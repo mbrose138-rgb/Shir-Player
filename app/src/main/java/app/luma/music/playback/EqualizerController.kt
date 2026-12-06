@@ -141,6 +141,8 @@ class EqualizerController(private val context: Context, private val db: LumaData
     }
 
     private suspend fun loadProfile() {
+        val dropPoints = dropPointsOnce
+        dropPointsOnce = false
         val base = _state.value
         val json = db.misc().deviceByName(profileName())?.eqJson.orEmpty()
         if (json.isBlank()) { apply(base); return }
@@ -149,7 +151,12 @@ class EqualizerController(private val context: Context, private val db: LumaData
         val levels = o.optJSONArray(key)
         // Hand-placed curve points (Shir engine): [[Hz, level], …]
         val pts = if (engine == EqEngine.LUMA) o.optJSONArray("pts") else null
-        if (pts != null && dropPointsOnce) { dropPointsOnce = false; apply(base.copy(enabled = o.optBoolean("lumaOn"))); save(); return }
+        if (pts != null && dropPoints) {
+            // A number of bands was picked: back to evenly spaced bands (with their own saved levels, if any)
+            apply(base.copy(enabled = o.optBoolean("lumaOn"), preampDb = o.optDouble("pre", 0.0).toFloat(), bassDb = o.optDouble("bass", 0.0).toFloat(),
+                bands = base.bands.mapIndexed { i, b -> b.copy(levelMb = levels?.optInt(i, 0) ?: 0) }))
+            save(); return
+        }
         if (pts != null && pts.length() >= 2) {
             apply(base.copy(
                 enabled = o.optBoolean("lumaOn"), preset = o.optInt("lumaPreset", -1),
