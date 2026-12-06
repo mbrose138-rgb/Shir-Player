@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -504,7 +505,7 @@ fun DragHandle(listState: androidx.compose.foundation.lazy.LazyListState, index:
         .pointerInput(Unit) {
             var acc = 0f
             var cur = 0
-            androidx.compose.foundation.gestures.detectDragGestures(
+            detectDragGestures(
                 onDragStart = { acc = 0f; cur = idx; dragging = true; view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
                 onDragEnd = { dragging = false }, onDragCancel = { dragging = false },
             ) { change, d ->
