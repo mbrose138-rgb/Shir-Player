@@ -2,7 +2,24 @@
 
 Newest first. Each batch is one set of uploads to GitHub.
 
-## Unreleased (next upload)
+## 0.4.0 (next upload)
+
+### Latest additions
+- Languages: Settings → General → Language: English, Hebrew (עברית), Yiddish (ייִדיש), French and Spanish. Hebrew and Yiddish flip the whole layout right to left. Menus, headings, buttons, navigation, Home, Now Playing and the sleep timer are translated; some longer setting descriptions stay in English for now.
+- SD card: Settings → Library → SD card access. Give access to the memory card once; then tag editing, renaming, lyrics (.lrc) files, copying, moving and folder renames work on the card.
+- New sleep timer: choose "After a time" or "After songs" at the top, a big readout, slider with − and +, quick times, fade-out and let-the-last-song-finish switches, and the running timer with a Turn off button.
+- New loading circle matching Google's latest (Material 3 Expressive): a rounded shape that morphs and turns inside a tinted circle.
+- Quick Settings tile: add "Shir Player" to the pull-down panel to play or pause, showing the current song.
+- Your year in music: listening time, plays, biggest month, month-by-month chart, top songs and artists, and a Share button. Open it from Listening stats (sparkle button) or the Home chips.
+- Speed: a pill under the seek bar shows the speed; tap it to change. The speed window has a slider with − and +, a "For this file only" checkbox, and no preset boxes.
+- The shuffle / repeat / lyrics / queue row sits in a grey pill.
+- Now Playing ⋮: Speed removed (use the pill). Skip buttons, When I tap the artwork…, Home and Skip silence only appear in developer mode.
+- Album artists show the art of their most-played album; artists and albums use each song's own artwork, so pictures load more reliably.
+- Colourful placeholder art when a song has no artwork at all.
+- Dragging to reorder is smooth: the row follows your finger and the others slide out of the way.
+- Settings → Song menu (developer mode) is one list: switch options on or off and drag them into order.
+- Home settings tidied: one "Edit Home" (on/off, order, reset); the old per-section switches are gone.
+- Developer name is now RoseStudios. The full changelog is in the app: Settings → Help and info → What's new.
 
 ### Now Playing, redesigned in Google's style
 - At the top, only the close arrow, "Playing from …" (tap for queues) and ⋮.
