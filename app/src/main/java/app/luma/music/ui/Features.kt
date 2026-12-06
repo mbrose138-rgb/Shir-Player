@@ -233,7 +233,8 @@ fun MainViewModel.restoreFrom(uri: Uri) = viewModelScope.launch {
         }
         m
     }
-    if ("luma.backup" !in files) { message = "That isn't a Shir Player backup. For Musicolet backups use Import from Musicolet."; return@launch }
+    // Not a Shir Player backup: treat it as a Musicolet backup (preview first, then import)
+    if ("luma.backup" !in files) { previewImport(uri); open(Screen.Import); return@launch }
     val db = c.db
     files["settings.json"]?.let { c.settings.importJson(it) }
     db.withTransaction {

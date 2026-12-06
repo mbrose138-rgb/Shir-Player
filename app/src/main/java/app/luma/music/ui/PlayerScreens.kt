@@ -389,9 +389,9 @@ fun NowPlayingScreen(vm: MainViewModel) {
     ) else emptyList<MenuAction>()) + listOf(
         MenuAction("Sleep timer", Icons.Rounded.Bedtime) { sleep = true },
         MenuAction("Equaliser", Icons.Rounded.Equalizer) { vm.playerOpen = false; vm.open(Screen.Equalizer) },
+    ) + (if (settings.developerMode && settings.saveQueueInMenu) listOf(
         MenuAction("Save queue as playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) { vm.queueToPlaylist(qName) },
-        MenuAction("Share Now Playing picture", Icons.Rounded.Share) { shareNowPlaying(context, t) },
-    ), nowPlaying = true)) { menu = false }
+    ) else emptyList()), nowPlaying = true)) { menu = false }
     if (pick && t != null) PlaylistPicker(vm, listOf(t)) { pick = false }
     if (sleep) SleepDialog(vm, settings.sleepLastMinutes) { sleep = false }
     if (speed) SpeedDialog(vm, s.speed, s.pitch) { speed = false }

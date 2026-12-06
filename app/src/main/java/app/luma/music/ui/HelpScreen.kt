@@ -20,6 +20,7 @@ import app.luma.music.BuildConfig
 
 private val WHATS_NEW = listOf(
     "0.4" to listOf(
+        "Now Playing ⋮ tidied: Share picture removed; Save queue as playlist is a developer option, off by default",
         "Now Playing redesigned in Google's style: close arrow, 'Playing from', ⋮; bigger artwork; heart beside the title; big pill play button",
         "−10 / +10 skip buttons beside the controls: hold one to set the jump with a slider or turn them off",
         "One quiet row in a grey pill: shuffle, repeat, lyrics, queue. Swipe down anywhere to close the player",
@@ -44,7 +45,28 @@ private val WHATS_NEW = listOf(
         "SD card support: allow access once (Settings → Library → SD card access) to edit tags, rename, move and save lyrics on the memory card",
         "New sleep timer: after a time or after a number of songs, with a big readout, slider and quick times",
         "Google's newest loading circle; Quick Settings tile to play or pause; 'Your year in music' with top songs, artists and months",
+        "Restore takes Musicolet backups too: pick the Musicolet .zip and you get the usual preview, then import",
         "Developer name is now RoseStudios",
+    ),
+    "0.3.1" to listOf(
+        "Notification: choose the 3 buttons (including a loop button that steps shuffle → repeat all → repeat one), background to match the system, artwork, light or dark, and an optional close button",
+        "Pixel Player navy theme by default, and a contrast guard so text never disappears into its background",
+        "Library tabs as icons (on by default) with a logo, Search and Settings in the top row; long-press a tab icon to see its name; rounded panel behind the lists",
+        "Skip buttons in the player: off, on, or only for songs longer than a time you choose",
+        "Scan library settings: excluded folders, ignore short files, only scan when I ask",
+        "Back up and Restore buttons at the bottom of Settings",
+        "Shir Player lock screen: big artwork, clock, seek bar and controls; swipe up to unlock; a button to test it",
+        "Slide animations for screens, the player and the mini player",
+        "Song menus split: the Now Playing menu and the Library menu each show only what makes sense there",
+        "Pixel-style Now Playing: top bar, a bar of shuffle / repeat / favourite / skip / more, swipe down to close, swipe the artwork to change song, artwork shrinks on small screens",
+        "Drag songs in the queue to reorder them; predictive back gesture",
+        "Animated bars on the song that's playing; small vibrations on play, skip and long press (can be turned off)",
+        "Most played by week, month, year or all time, and a play-count badge on every song (can be turned off)",
+        "Play counts follow the 'A play counts after' setting exactly, and the weekly, monthly and yearly counts reset on time",
+        "Small screens: the player hides the bottom bar for bigger artwork; Shuffle and sort share one row on the Songs tab; compact Your Mix",
+        "Song cards (setting), queue rows with playing bars and play counts, Home colours follow the theme",
+        "Undo bar for removing from the queue, hiding and deleting (delete moves to the bin first)",
+        "Artists show the art of their most-played album",
     ),
     "0.3" to listOf(
         "Renamed Shir Player, by RoseStudios",

@@ -38,7 +38,7 @@ fun ImportScreen(vm: MainViewModel) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
-            Text("Import from Musicolet", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleLarge)
+            Text("Restore a Musicolet backup", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleLarge)
         }
         LazyColumn(Modifier.padding(horizontal = 16.dp), contentPadding = ListBottomPadding) {
             item {

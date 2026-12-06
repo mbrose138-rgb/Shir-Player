@@ -256,6 +256,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             PSwitch("Developer mode", if (s.developerMode) "Every setting is shown" else "Off: only the everyday settings are shown. Turn on to see all the extras", s.developerMode) { v -> u { it.copy(developerMode = v) } },
             PChoice("When I tap the artwork", listOf("Do nothing", "Play / pause", "Show it full size", "Change the artwork"), s.artTapAction.coerceIn(0, 3),
                 listOf(null, null, null, "Opens the tag editor for the song")) { i -> u { it.copy(artTapAction = i) } },
+            PSwitch("\"Save queue as playlist\" in the player menu", "Adds it to the ⋮ menu on Now Playing", s.saveQueueInMenu) { v -> u { it.copy(saveQueueInMenu = v) } },
             PSwitch("Hold previous / next to rewind / fast-forward", "In the player. Off: holding does nothing", s.holdToSeek) { v -> u { it.copy(holdToSeek = v) } },
             PSwitch("Confirm before exiting", "Press Back twice to leave the app", s.confirmExit) { v -> u { it.copy(confirmExit = v) } },
             choice("Open the app on", s.startTab, { when (it) { StartTab.HOME -> "Home"; StartTab.PLAYING -> "Playing"; StartTab.LIBRARY -> "Library"; StartTab.LAST_USED -> "Last used tab" } }) { v -> u { it.copy(startTab = v) } },
@@ -401,7 +402,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
         )),
         SettingsPageDef("backup", "Backup and restore", "Shir Player backup, Musicolet import", Icons.Rounded.Backup, listOf(
             PAction("Back up now", "Settings, stats, history, playlists, queues, notes, lyrics, equaliser") { launch.backup() },
-            PAction("Restore from a backup", null) { launch.restore() },
+            PAction("Restore from a backup", "A Shir Player backup, or a Musicolet backup (.zip from Musicolet → Backup and restore)") { launch.restore() },
             PHeader("Automatic backup"),
             choice("Back up automatically", s.autoBackup, { when (it) { AutoBackup.OFF -> "Off"; AutoBackup.DAILY -> "Every day"; AutoBackup.WEEKLY -> "Every week" } }) { v ->
                 if (v != AutoBackup.OFF && s.autoBackupFolderUri.isEmpty()) launch.pickBackupFolder() else { u { it.copy(autoBackup = v) }; vm.scheduleAutoBackup(v) } },
@@ -486,7 +487,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         listOf<Pref>(PHeader("Artwork and gestures")) + pick("When I tap the artwork", "Swipe down to close the player", "Swipe the artwork to change song",
             "Vibrate on play, skip and long press") +
         PHeader("Skip buttons") + pick("Skip buttons in player (rewind / forward)", "Only show for songs longer than") +
-        d("Hold previous / next to rewind / fast-forward", "Player buttons bar", "Keep screen on in player", "Volume slider in player") +
+        d("Hold previous / next to rewind / fast-forward", "\"Save queue as playlist\" in the player menu", "Player buttons bar", "Keep screen on in player", "Volume slider in player") +
         PHeader("Lock screen") + pick("Shir Player lock screen", "Large lock screen buttons", "Test the Shir Player lock screen"))
 
     val playback = SettingsPageDef("playback", "Playback", "Speed, fades, sleep timer" + if (dev) ", buttons, shuffle" else "", ic.PlayCircle,
