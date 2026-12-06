@@ -123,7 +123,10 @@ class PlaybackEngine(
     }
     private var rgVolume = 1f
     private var loudness: android.media.audiofx.LoudnessEnhancer? = null
-    private fun applyVolume(pos: Long = player.currentPosition) { player.volume = (transitionVolume(pos) * sleepVolume * rgVolume * ppVolumeSafe()).coerceIn(0f, 1f) }
+    private fun applyVolume(pos: Long = player.currentPosition) { player.volume = (transitionVolume(pos) * sleepVolume * rgVolume * ppVolumeSafe() * fineGain).coerceIn(0f, 1f) }
+    /** Finer volume steps (Settings → Volume steps). */
+    @Volatile private var fineGain = 1f
+    val fineVolume by lazy { FineVolume(context) { g -> fineGain = g; scope.launch { applyVolume() } } }
     private fun ppVolumeSafe() = runCatching { ppVolume }.getOrDefault(1f)
 
     /** ReplayGain (Musicolet 6.3): tag or calculated values; boosts use LoudnessEnhancer, cuts use volume. */
@@ -192,6 +195,7 @@ class PlaybackEngine(
         if (old.eqPerDevice != s.eqPerDevice) eq.reload()
         eq.configure(s.eqEngine, s.eqBands, s.balance)
         player.pauseAtEndOfMediaItems = s.pauseAfterEachSong
+        fineVolume.setSteps(s.volumeSteps)
         shareArtwork = s.shareArtworkWithSystem
         applyVolume()
         publish()
@@ -344,6 +348,21 @@ class PlaybackEngine(
         all.filter { it.id != keep }.sortedBy { it.createdAt }.take(all.size - max)
             .forEach { repo.db.queues().deleteQueue(it.id) }
     }
+
+    /**
+     * Tapping a song in a queue that isn't playing: that queue becomes the active one and starts at this song.
+     * (Opening a queue on its own never starts it.)
+     */
+    fun startQueueAt(id: Long, key: String) {
+        scope.launch {
+            if (id != queueId) { saveProgressNow(); loadQueue(id, playWhenReady = false) }
+            val idx = currentKeys().indexOf(key)
+            if (idx >= 0) { player.seekTo(idx, 0); if (player.playbackState == Player.STATE_IDLE) player.prepare(); player.play() }
+        }
+    }
+
+    /** Saves the order of the queue cards (drag to reorder on the Queues page). */
+    fun setQueueOrder(ids: List<Long>) { scope.launch { ids.forEachIndexed { i, id -> repo.db.queues().setOrder(id, i) } } }
 
     fun renameQueue(id: Long, name: String) { scope.launch { repo.db.queues().rename(id, name) } }
 
@@ -582,7 +601,10 @@ class PlaybackEngine(
             val st = key?.let { repo.stats(it) }
             val sp = st?.speed?.takeIf { it > 0f } ?: settings.speed
             val pi = st?.pitch?.takeIf { it > 0f } ?: settings.pitch
-            player.playbackParameters = PlaybackParameters(sp, pi)
+            // Round to 0.01 and snap "almost 1×" to exactly 1×: a speed like 1.0000001 (from − / + steps or the slider)
+            // keeps the time-stretcher running and quietly lowers the sound quality at what looks like normal speed.
+            fun clean(v: Float) = (Math.round(v * 100f) / 100f).let { if (kotlin.math.abs(it - 1f) < 0.005f) 1f else it }
+            player.playbackParameters = PlaybackParameters(clean(sp), clean(pi))
             publish()
         }
     }
@@ -804,7 +826,7 @@ class PlaybackEngine(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             session?.setPlaying(isPlaying, player.currentPosition, now())
-            if (isPlaying) startTicker() else { ticker?.cancel(); lastKnownPos = player.currentPosition; saveProgressNow() }
+            if (isPlaying) { fineVolume.syncFromPhone(); startTicker() } else { ticker?.cancel(); lastKnownPos = player.currentPosition; saveProgressNow() }
             publish()
         }
 
@@ -812,6 +834,8 @@ class PlaybackEngine(
             if ((reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) &&
                 old.mediaItemIndex == new.mediaItemIndex) {
                 session?.seeked(new.positionMs, now()); lastKnownPos = new.positionMs
+                // Moved the position while paused: remember it straight away
+                if (!player.isPlaying) saveProgressNow()
             }
             publish()
         }
@@ -846,6 +870,20 @@ class PlaybackEngine(
             if (state == Player.STATE_ENDED) {
                 finishSession(reachedEnd = true)
                 stopAfterCurrent = false
+                // The queue has finished. Normally the music just stops; developer options can move on instead.
+                when (settings.queueEndAction) {
+                    1, 2 -> scope.launch {
+                        val qs = repo.db.queues().queues()
+                        if (qs.size > 1) {
+                            val i = qs.indexOfFirst { it.id == queueId }
+                            val target = qs[(i + 1) % qs.size]
+                            repo.db.queues().setProgress(queueId, 0, 0)   // the finished queue starts from the top next time
+                            loadQueue(target.id, playWhenReady = settings.queueEndAction == 2)
+                        }
+                    }
+                    3 -> if (player.mediaItemCount > 0) { player.seekTo(0, 0); player.play() }
+                    else -> {}
+                }
             }
             if (state == Player.STATE_READY && session == null) startSession(player.currentMediaItem)
             publish()

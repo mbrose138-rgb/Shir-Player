@@ -65,7 +65,8 @@ class PlaybackService : MediaLibraryService() {
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaLibrarySession.Builder(this, engine.player, LibraryCallback(engine)).setSessionActivity(open).build()
+        // Wrapped so the volume buttons can use finer steps when that setting is on
+        session = MediaLibrarySession.Builder(this, FineVolumePlayer(engine.player, engine.fineVolume), LibraryCallback(engine)).setSessionActivity(open).build()
         setMediaNotificationProvider(StyledProvider())
         androidx.core.content.ContextCompat.registerReceiver(this, object : android.content.BroadcastReceiver() {
             override fun onReceive(context: android.content.Context, intent: Intent) {

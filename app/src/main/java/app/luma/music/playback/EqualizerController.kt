@@ -32,6 +32,8 @@ data class EqState(
     val preampDb: Float = 0f,
     val bassDb: Float = 0f,
     val deviceName: String = "Phone speaker",
+    /** The points were placed by hand on the curve (Shir engine), instead of a fixed number of bands. */
+    val custom: Boolean = false,
 )
 
 /** Presets for Luma's equaliser, defined on 10 bands and resampled to the chosen band count. */
@@ -60,6 +62,7 @@ class EqualizerController(private val context: Context, private val db: LumaData
     private var engine = EqEngine.LUMA
     private var lumaBands = 10
     private var balance = 0f
+    private var dropPointsOnce = false
     /** Called when an output device connects: (isBluetooth, isWiredOrAux). Not called for devices already present at start-up. */
     var onHeadsetConnected: ((Boolean, Boolean) -> Unit)? = null
     private var firstDeviceCallbackDone = false
@@ -75,6 +78,8 @@ class EqualizerController(private val context: Context, private val db: LumaData
     /** Called when the engine, band count or balance setting changes. */
     fun configure(e: EqEngine, bands: Int, bal: Float) {
         val changed = e != engine || bands != lumaBands
+        // Picking a number of bands replaces hand-placed points
+        if (e == engine && bands != lumaBands && _state.value.custom) dropPointsOnce = true
         engine = e; lumaBands = bands; balance = bal
         if (changed) onOutputChanged() else pushLuma(_state.value)
     }
@@ -142,6 +147,17 @@ class EqualizerController(private val context: Context, private val db: LumaData
         val o = JSONObject(json)
         val key = if (engine == EqEngine.LUMA) "luma$lumaBands" else "bands"
         val levels = o.optJSONArray(key)
+        // Hand-placed curve points (Shir engine): [[Hz, level], …]
+        val pts = if (engine == EqEngine.LUMA) o.optJSONArray("pts") else null
+        if (pts != null && dropPointsOnce) { dropPointsOnce = false; apply(base.copy(enabled = o.optBoolean("lumaOn"))); save(); return }
+        if (pts != null && pts.length() >= 2) {
+            apply(base.copy(
+                enabled = o.optBoolean("lumaOn"), preset = o.optInt("lumaPreset", -1),
+                preampDb = o.optDouble("pre", 0.0).toFloat(), bassDb = o.optDouble("bass", 0.0).toFloat(), custom = true,
+                bands = (0 until pts.length()).mapNotNull { i -> pts.optJSONArray(i)?.let { p -> EqBand(p.optInt(0), p.optInt(1)) } }.sortedBy { it.centerHz },
+            ))
+            return
+        }
         apply(base.copy(
             enabled = o.optBoolean(if (engine == EqEngine.LUMA) "lumaOn" else "enabled"),
             preset = if (engine == EqEngine.LUMA) o.optInt("lumaPreset", -1) else o.optInt("preset", -1),
@@ -152,7 +168,7 @@ class EqualizerController(private val context: Context, private val db: LumaData
 
     private fun pushLuma(s: EqState) {
         LumaEq.config = if (engine == EqEngine.LUMA)
-            EqConfig(s.enabled, s.bands.map { it.levelMb / 100f }, s.preampDb, s.bassDb, balance)
+            EqConfig(s.enabled, s.bands.map { it.levelMb / 100f }, s.preampDb, s.bassDb, balance, s.bands.map { it.centerHz.toFloat() })
         else EqConfig(balance != 0f, List(1) { 0f }, 0f, 0f, balance) // balance works with either engine
     }
 
@@ -178,8 +194,10 @@ class EqualizerController(private val context: Context, private val db: LumaData
             val d = db.misc().deviceByName(name) ?: AudioDeviceEntity(name = name, type = -1)
             val o = runCatching { JSONObject(d.eqJson) }.getOrElse { JSONObject() }
             if (engine == EqEngine.LUMA) {
-                o.put("lumaOn", s.enabled).put("lumaPreset", s.preset).put("luma$lumaBands", JSONArray(s.bands.map { it.levelMb }))
+                o.put("lumaOn", s.enabled).put("lumaPreset", s.preset)
                     .put("pre", s.preampDb.toDouble()).put("bass", s.bassDb.toDouble())
+                if (s.custom) o.put("pts", JSONArray(s.bands.map { JSONArray(listOf(it.centerHz, it.levelMb)) }))
+                else { o.remove("pts"); o.put("luma$lumaBands", JSONArray(s.bands.map { it.levelMb })) }
             } else o.put("enabled", s.enabled).put("preset", s.preset).put("bands", JSONArray(s.bands.map { it.levelMb }))
             db.misc().upsertDevice(d.copy(eqJson = o.toString()))
         }
@@ -193,8 +211,66 @@ class EqualizerController(private val context: Context, private val db: LumaData
     fun setPreamp(db: Float) { apply(_state.value.copy(preampDb = db)); save() }
     fun setBass(db: Float) { apply(_state.value.copy(bassDb = db)); save() }
 
+    // ---------- curve points (Shir engine) ----------
+
+    /** Level of the curve at [hz] between the points around it (for a new point, so the sound doesn't jump). */
+    private fun levelAt(bands: List<EqBand>, hz: Int): Int {
+        if (bands.isEmpty()) return 0
+        val lx = Math.log(hz.toDouble())
+        val after = bands.indexOfFirst { it.centerHz >= hz }
+        if (after <= 0) return if (after == 0) bands.first().levelMb else bands.last().levelMb
+        val a = bands[after - 1]; val b = bands[after]
+        val t = (lx - Math.log(a.centerHz.toDouble())) / (Math.log(b.centerHz.toDouble()) - Math.log(a.centerHz.toDouble()))
+        return (a.levelMb + (b.levelMb - a.levelMb) * t).toInt()
+    }
+
+    /** Adds a point to the curve (up to 31). Turns the bands into hand-placed points. */
+    fun addPoint(hz: Int, mb: Int? = null) {
+        val s = _state.value
+        if (engine != EqEngine.LUMA || s.bands.size >= 31) return
+        val f = hz.coerceIn(20, 20000)
+        if (s.bands.any { kotlin.math.abs(Math.log(it.centerHz.toDouble() / f)) < 0.08 }) return   // too close to another point
+        val nb = (s.bands + EqBand(f, (mb ?: levelAt(s.bands, f)).coerceIn(s.minMb, s.maxMb))).sortedBy { it.centerHz }
+        apply(s.copy(bands = nb, preset = -1, custom = true, enabled = true)); save()
+    }
+
+    /** Removes a point (at least 2 stay). */
+    fun removePoint(i: Int) {
+        val s = _state.value
+        if (engine != EqEngine.LUMA || s.bands.size <= 2 || i !in s.bands.indices) return
+        apply(s.copy(bands = s.bands.filterIndexed { j, _ -> j != i }, preset = -1, custom = true)); save()
+    }
+
+    /** Moves a point: up/down changes its level, and (hand-placed points) left/right its frequency, staying between its neighbours. */
+    fun movePoint(i: Int, hz: Int, mb: Int, persist: Boolean) {
+        val s = _state.value
+        if (i !in s.bands.indices) return
+        val lo = if (i > 0) (s.bands[i - 1].centerHz * 1.09).toInt() else 20
+        val hi = if (i < s.bands.lastIndex) (s.bands[i + 1].centerHz / 1.09).toInt() else 20000
+        val canSlide = engine == EqEngine.LUMA
+        val f = if (canSlide && lo < hi) hz.coerceIn(lo, hi) else s.bands[i].centerHz
+        val nb = s.bands.mapIndexed { j, b -> if (j == i) EqBand(f, mb.coerceIn(s.minMb, s.maxMb)) else b }
+        apply(s.copy(bands = nb, preset = -1, custom = s.custom || (canSlide && f != s.bands[i].centerHz)))
+        if (persist) save()
+    }
+
+    /** Saves after a drag (moving a point only saves when you let go). */
+    fun commit() = save()
+
+    /** Back to evenly spaced bands (the chosen number of bands), flat. */
+    fun resetPoints() {
+        val s = _state.value
+        apply(s.copy(custom = false, preset = -1, bands = LumaEq.centres(lumaBands).map { EqBand(it.toInt(), 0) })); save()
+    }
+
     fun usePreset(p: Int) {
         val s = _state.value
+        if (engine == EqEngine.LUMA && s.custom) {
+            // Hand-placed points: read the preset's curve at each point's frequency
+            val src = LUMA_PRESETS.values.toList().getOrNull(p) ?: return
+            val ten = LumaEq.centres(10).mapIndexed { i, f -> EqBand(f.toInt(), src[i] * 100) }
+            apply(s.copy(preset = p, enabled = true, bands = s.bands.map { b -> b.copy(levelMb = levelAt(ten, b.centerHz)) })); save(); return
+        }
         if (engine == EqEngine.LUMA) {
             val src = LUMA_PRESETS.values.toList().getOrNull(p) ?: return
             // resample the 10-band preset onto the chosen band count
