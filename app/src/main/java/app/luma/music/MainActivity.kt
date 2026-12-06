@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
     private val audioPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
     private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted[audioPermission] == true) vm.rescan() else if (audioPermission in granted) vm.message = "Allow music access to see your songs"
+        if (granted[audioPermission] == true) vm.rescan(show = false) else if (audioPermission in granted) vm.message = "Allow music access to see your songs"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
             vm.selectTab(when (start) { app.luma.music.data.StartTab.PLAYING -> app.luma.music.ui.Tab.PLAYING; app.luma.music.data.StartTab.LIBRARY -> app.luma.music.ui.Tab.LIBRARY; else -> app.luma.music.ui.Tab.HOME })
             // Show the saved library first; scan for new/removed files a moment later so startup stays quick
             vm.playStartupPlaylistIfDue(s)
-            if (granted && s.rescanOnLaunch) { kotlinx.coroutines.delay(2500); vm.rescan() }
+            if (granted && s.rescanOnLaunch) { kotlinx.coroutines.delay(2500); vm.rescan(show = false) }
         }
         if (!granted) {
             val perms = buildList { add(audioPermission); if (Build.VERSION.SDK_INT >= 33) { add(Manifest.permission.POST_NOTIFICATIONS); add(Manifest.permission.READ_MEDIA_IMAGES) } }

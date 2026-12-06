@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.luma.music.playback.art
 import app.luma.music.playback.artUri
 import app.luma.music.ui.Artwork
 import app.luma.music.ui.theme.LumaTheme
@@ -107,13 +108,13 @@ private fun LockScreen(s: app.luma.music.playback.NowPlaying, onPlay: () -> Unit
             ) { _, dy -> lift = (lift + dy).coerceAtMost(0f) }
         }
         .graphicsLayer { translationY = lift * 0.6f; alpha = 1f + lift / 1500f }) {
-        if (t != null) AsyncImage(t.artUri(), null, Modifier.fillMaxSize().blur(48.dp).alpha(0.35f), contentScale = ContentScale.Crop)
+        if (t != null) AsyncImage(t.art(), null, Modifier.fillMaxSize().blur(48.dp).alpha(0.35f), contentScale = ContentScale.Crop)
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
             Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(now), fontSize = 56.sp, color = cs.onBackground)
             Text(SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(now), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
-            Artwork(t?.artUri(), Modifier.fillMaxWidth(if (big) 0.55f else 0.78f), shape = RoundedCornerShape(28.dp))
+            Artwork(t?.art(), Modifier.fillMaxWidth(if (big) 0.55f else 0.78f), shape = RoundedCornerShape(28.dp))
             Spacer(Modifier.height(16.dp))
             Text(t?.title ?: "Nothing playing", style = MaterialTheme.typography.titleLarge, color = cs.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Text(t?.artist.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -19,7 +19,7 @@ class AppContainer(app: Application) {
     val engine: PlaybackEngine by lazy { PlaybackEngine(app, repo, settings) }
 }
 
-class LumaApp : Application() {
+class LumaApp : Application(), coil.ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
 
@@ -30,4 +30,12 @@ class LumaApp : Application() {
         app.luma.music.widget.ShirWidgets.start(this)
         app.luma.music.work.AutoBackupWorker.ensureScheduled(this)
     }
+
+    /** Image loader that understands SongArt (each song's own embedded artwork). */
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .components {
+            add(app.luma.music.playback.SongArtFetcher.Factory())
+            add(app.luma.music.playback.SongArtKeyer())
+        }
+        .build()
 }
