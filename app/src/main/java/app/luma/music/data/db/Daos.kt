@@ -136,6 +136,9 @@ interface QueueDao {
     @Query("UPDATE queues SET currentIndex = :index, currentPositionMs = :pos WHERE id = :id")
     suspend fun setProgress(id: Long, index: Int, pos: Long)
 
+    @Query("UPDATE queues SET sortOrder = :order WHERE id = :id")
+    suspend fun setOrder(id: Long, order: Int)
+
     @Query("UPDATE queues SET name = :name WHERE id = :id")
     suspend fun rename(id: Long, name: String)
 
