@@ -145,6 +145,8 @@ data class AppSettings(
     val homeHidden: Set<String> = setOf("pinned", "recent", "never"),
     /** Set once the default hidden Home sections have been applied to settings saved by older versions. */
     val homeDefaultsApplied: Boolean = false,
+    /** One-time switch: every song remembers its position (before, only songs over 10 minutes did). */
+    val resumeAllApplied: Boolean = false,
     /** Library tabs in the order chosen in Settings → Library tabs. */
     val libraryTabOrder: List<String> = emptyList(),
     /** "Hide from library" in song menus (off by default). */
@@ -167,6 +169,12 @@ data class AppSettings(
     val lastAutoBackupAt: Long = 0,
     /** Crossfade: the next song starts while this one fades out (overlap), instead of fade out then fade in. */
     val crossfade: Boolean = false,
+    /** When the last song of a queue ends (Repeat off): 0 stop, 1 open the next queue paused, 2 play the next queue, 3 start this queue again. */
+    val queueEndAction: Int = 0,
+    /** Equaliser screen shows the draggable curve (true) or the band sliders (false). */
+    val eqCurveView: Boolean = true,
+    /** Volume button steps: 15 = the phone's own; 30, 45 or 60 = finer steps. */
+    val volumeSteps: Int = 15,
     /** Tapping the player artwork: 0 nothing, 1 play/pause, 2 show it full size, 3 change the artwork. */
     val artTapAction: Int = 1,
     /** Albums, artists, playlists, folders and genres pinned to Home: "KIND|id|title". */
