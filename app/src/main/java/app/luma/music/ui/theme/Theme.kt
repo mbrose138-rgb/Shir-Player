@@ -178,13 +178,22 @@ private fun tone(c: Int, l: Float): Color {
     return Color(ColorUtils.HSLToColor(hsl))
 }
 
+/** Colours already worked out for recent artwork, so reopening the player (or the queues) shows them instantly. */
+private val playerColorCache = object : LinkedHashMap<String, PlayerColors>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PlayerColors>?) = size > 60
+}
+
 @Composable
 fun rememberPlayerColors(artwork: Any?, enabled: Boolean): PlayerColors {
     val fallback = MaterialTheme.colorScheme.defaultPlayerColors()
-    var colors by remember { mutableStateOf(fallback) }
+    val cacheKey = artwork?.toString()
+    var colors by remember(cacheKey, enabled) {
+        mutableStateOf(if (enabled && cacheKey != null) synchronized(playerColorCache) { playerColorCache[cacheKey] } ?: fallback else fallback)
+    }
     val context = LocalContext.current
     LaunchedEffect(artwork, enabled) {
         if (!enabled || artwork == null) { colors = fallback; return@LaunchedEffect }
+        synchronized(playerColorCache) { playerColorCache[cacheKey!!] }?.let { colors = it; return@LaunchedEffect }
         val result = context.imageLoader.execute(
             ImageRequest.Builder(context).data(artwork).size(96).allowHardware(false).build()
         )
@@ -202,7 +211,7 @@ fun rememberPlayerColors(artwork: Any?, enabled: Boolean): PlayerColors {
             onAccent = tone(seed, 0.14f),
             play = tone(alt, 0.76f),
             onPlay = tone(alt, 0.16f),
-        )
+        ).also { c -> synchronized(playerColorCache) { playerColorCache[cacheKey!!] = c } }
     }
     return colors
 }
