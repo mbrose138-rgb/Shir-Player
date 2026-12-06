@@ -111,6 +111,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val s0 = c.settings.flow.first()
             if (!s0.homeDefaultsApplied) updateSettings { it.copy(homeHidden = it.homeHidden + setOf("pinned", "recent", "never"), homeDefaultsApplied = true) }
+            // Positions are remembered for every song now (the old default only kept songs longer than 10 minutes)
+            if (!s0.resumeAllApplied) updateSettings { it.copy(resume = it.resume.copy(enabled = true, minTrackDurationMs = 0L), resumeAllApplied = true) }
         }
         // Folder artwork lookup: which folder each album lives in
         viewModelScope.launch { library.collect { rows -> FolderArt.folders = rows.associate { it.track.albumId to it.track.folder } } }
@@ -129,21 +131,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- navigation (simple back stack; tabs at the root) ----------
     var tab by mutableStateOf(Tab.HOME)
-    private var tabBeforePlayer = Tab.HOME
     val stack = mutableStateListOf<Screen>()
-    /** The full player is the "Playing" tab; opening it remembers where you came from. */
+    /**
+     * The full player slides up over whatever page you're on, and that page stays exactly as it was underneath.
+     * Closing it shows that same page again (instantly, nothing has to be rebuilt).
+     */
+    var playerShown by mutableStateOf(false)
+    /** The player was closed by swiping it down: it has already followed the finger, so it just disappears. */
+    var playerClosedBySwipe by mutableStateOf(false)
     var playerOpen: Boolean
-        get() = tab == Tab.PLAYING
-        set(v) { if (v && tab != Tab.PLAYING) { tabBeforePlayer = tab; stack.clear(); tab = Tab.PLAYING } else if (!v && tab == Tab.PLAYING) tab = tabBeforePlayer }
+        get() = playerShown
+        set(v) {
+            if (v) { playerClosedBySwipe = false; playerShown = true }
+            else if (playerShown) { playerShown = false; showQueues = false }
+        }
     /** Tabs visited, so Back can return to the previous one (Musicolet 5.6). */
     private val tabHistory = ArrayList<Tab>()
     fun selectTab(t: Tab) {
-        if (t != tab) { tabHistory.remove(t); tabHistory.add(tab); if (tabHistory.size > 10) tabHistory.removeAt(0) }
-        if (t == Tab.PLAYING) playerOpen = true else { tab = t; stack.clear() }; selection.clear()
+        if (t != tab && t != Tab.PLAYING) { tabHistory.remove(t); tabHistory.add(tab); if (tabHistory.size > 10) tabHistory.removeAt(0) }
+        if (t == Tab.PLAYING) playerOpen = true else { playerOpen = false; tab = t; stack.clear() }; selection.clear()
         val st = when (t) { Tab.HOME -> StartTab.HOME; Tab.PLAYING -> StartTab.PLAYING; Tab.LIBRARY -> StartTab.LIBRARY }
         if (settings.value.lastTab != st) updateSettings { it.copy(lastTab = st) }
     }
-    fun open(s: Screen) { stack.add(s) }
+    fun open(s: Screen) { playerOpen = false; stack.add(s) }
     /** Night Home stays away until this time after a tap. */
     var nightDismissedUntil by mutableStateOf(0L)
     /** Battery saver Home is active (low battery, not charging). */
@@ -182,16 +192,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Home button pressed while Shir Player is the launcher: close everything and show Your Mix. */
-    fun goHome() { selection.clear(); stack.clear(); tab = Tab.HOME }
+    fun goHome() { selection.clear(); stack.clear(); playerOpen = false; tab = Tab.HOME }
     fun back(): Boolean = when {
         selection.isNotEmpty() -> { selection.clear(); true }
+        playerShown && showQueues -> { showQueues = false; true }
+        playerShown -> { playerOpen = false; true }
         stack.isNotEmpty() -> { stack.removeAt(stack.lastIndex); true }
         settings.value.backReturnsToPreviousTab && tabHistory.isNotEmpty() -> {
             val prev = tabHistory.removeAt(tabHistory.lastIndex)
             if (prev == Tab.PLAYING) playerOpen = true else tab = prev
             true
         }
-        playerOpen -> { playerOpen = false; true }
         tab != Tab.HOME -> { tab = Tab.HOME; true }
         else -> false
     }
@@ -349,6 +360,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         offerUndo("Removed \"${t.title}\" from queue") { engine.restoreToQueue(t, at) }
     }
     fun switchQueue(id: Long) = viewModelScope.launch { engine.switchQueue(id) }
+
+    // ---------- Queues page ----------
+    /** The queue whose songs are shown on the Queues page (null = the one playing). Opening one never starts it. */
+    var openedQueueId by mutableStateOf<Long?>(null)
+    /** Songs of a queue that isn't playing, read from storage. */
+    suspend fun queueKeysOf(id: Long): List<String> = c.repo.queueKeys(id)
+    /** Closes (deletes) a queue, with Undo. */
+    fun closeQueue(q: QueueEntity) = viewModelScope.launch {
+        if (openedQueueId == q.id) openedQueueId = null
+        // The last queue can't go: it's just emptied
+        if (queues.value.size <= 1) { engine.deleteQueue(q.id); return@launch }
+        val items = c.db.queues().items(q.id)
+        engine.deleteQueue(q.id)
+        offerUndo("Queue \"${q.name}\" closed") { viewModelScope.launch {
+            c.db.queues().insertQueue(q); if (items.isNotEmpty()) c.db.queues().insertItems(items)
+        } }
+    }
 
     fun toggleFavourite(keys: List<String>, fav: Boolean) = viewModelScope.launch { c.repo.setFavourite(keys, fav) }
     fun hide(keys: List<String>) = viewModelScope.launch {

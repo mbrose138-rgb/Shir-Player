@@ -20,6 +20,18 @@ import app.luma.music.BuildConfig
 
 private val WHATS_NEW = listOf(
     "0.4" to listOf(
+        "Now Playing opens instantly with its artwork and colours",
+        "Swipe Now Playing down: it follows your finger and closes the moment you let go",
+        "Closing Now Playing returns to the page you opened it from",
+        "Playing button removed from the top bar; swipe left on Home for the Library",
+        "Queues page redesigned: cards you can drag to reorder or close, songs of the open queue underneath, colours from the artwork",
+        "Opening a queue doesn't start it until you tap a song",
+        "The music stops when a queue ends (developer option: next queue or repeat)",
+        "Every song remembers where you stopped",
+        "Better sound when changing speed or using the equaliser",
+        "Equaliser: Sliders or a new Curve view with draggable dots, add your own points, and bars that move with the music",
+        "Sleep timer times: 15 min, 30 min, 1 h",
+        "Volume steps: 30, 45 or 60 instead of 15",
         "Welcome screens on first open: allow music access, untick folders you don't want, pick a theme and language",
         "Friendly empty screens with a button: empty playlists, favourites, queue, library, hidden songs; 'Tap here to shuffle all' when nothing is playing",
         "One-time tips for hidden gestures (close them with ✕ and they never come back)",

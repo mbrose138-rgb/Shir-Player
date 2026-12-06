@@ -1,5 +1,7 @@
 package app.luma.music.ui
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -184,7 +186,16 @@ fun HomeScreen(vm: MainViewModel) {
         if (homeSt.pickupMode && headphones && "continue" in o) listOf("continue") + (o - "continue") else o
     }
 
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 144.dp)) {
+    // Swipe left anywhere on Home (not on a shelf, which scrolls itself) to go to the Library. Swiping right does nothing.
+    val swipeAt = with(androidx.compose.ui.platform.LocalDensity.current) { 90.dp.toPx() }
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding().pointerInput(Unit) {
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onDragEnd = { if (total < -swipeAt) vm.selectTab(Tab.LIBRARY); total = 0f },
+            onDragCancel = { total = 0f },
+        ) { _, dx -> total += dx }
+    }, contentPadding = PaddingValues(bottom = 144.dp)) {
         item(key = "top") { TopNavBar(vm) }
         if (homeSt.useAsLauncher) item(key = "clock") { LauncherClock(vm, Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp)) }
         if (homeSt.useAsLauncher) item(key = "searchpill") {

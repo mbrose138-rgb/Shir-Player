@@ -1,5 +1,13 @@
 package app.luma.music.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayCircle
+import app.luma.music.ui.theme.rememberPlayerColors
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
@@ -68,26 +76,57 @@ fun PlayingTab(vm: MainViewModel) {
     if (vm.showQueues) QueuesView(vm) else NowPlayingScreen(vm)
 }
 
-/** All saved queues as chips (tap = switch back to it at its own song/position), then the active queue's songs. */
+/**
+ * Queues page: the queues as cards (drag the handle to reorder, ✕ to close, tap to open), and under them the
+ * songs of the open queue. Opening a queue doesn't start it: its songs show faded until you tap one.
+ * Colours follow the artwork, like Now Playing.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun QueuesView(vm: MainViewModel) {
     val s by vm.engine.state.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val queues by vm.queues.collectAsStateWithLifecycle()
     val keys by vm.engine.queueKeys.collectAsStateWithLifecycle()
     val rows by vm.library.collectAsStateWithLifecycle()
-    val playlists by vm.playlists.collectAsStateWithLifecycle()
     val byKey = remember(rows) { rows.associateBy { it.track.key } }
-    val qItems: List<TrackRow?> = remember(keys, byKey) { keys.map { byKey[it] } }
-    val cs = MaterialTheme.colorScheme
     var queueMenu by remember { mutableStateOf<QueueEntity?>(null) }
     var renaming by remember { mutableStateOf<QueueEntity?>(null) }
     var savingAs by remember { mutableStateOf(false) }
     var songMenu by remember { mutableStateOf<Int?>(null) }
     var pick by remember { mutableStateOf<List<app.luma.music.data.db.TrackEntity>?>(null) }
     val listState = rememberLazyListState()
+    val cardsState = rememberLazyListState()
     val context = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(s.queueId) { if (s.index > 2) listState.scrollToItem(s.index - 2) }
+
+    // Same colours as Now Playing
+    val pc = rememberPlayerColors(s.track?.art(), settings.artworkTintedPlayer)
+    val plain = settings.playerBackground == app.luma.music.data.PlayerBackground.PLAIN
+    val bg = if (plain) MaterialTheme.colorScheme.surface else pc.background
+    val fg = if (plain) MaterialTheme.colorScheme.onSurface else pc.onBackground
+    val muted = if (plain) MaterialTheme.colorScheme.onSurfaceVariant else pc.onBackgroundMuted
+    val card = if (plain) MaterialTheme.colorScheme.surfaceContainer else pc.container
+    val accent = if (plain) MaterialTheme.colorScheme.primary else pc.accent
+
+    val openedId = vm.openedQueueId?.takeIf { id -> queues.any { it.id == id } } ?: s.queueId
+    val openedIsActive = openedId == s.queueId
+    val opened = queues.firstOrNull { it.id == openedId }
+    // Songs of a queue that isn't playing come from storage
+    val otherKeys by androidx.compose.runtime.produceState(emptyList<String>(), openedId, openedIsActive, queues) {
+        value = if (openedIsActive) emptyList() else vm.queueKeysOf(openedId)
+    }
+    val shownKeys = if (openedIsActive) keys else otherKeys
+    val qItems: List<TrackRow?> = remember(shownKeys, byKey) { shownKeys.map { byKey[it] } }
+    // Each card's picture and "song x of y": read once per change to the queues
+    val summaries by androidx.compose.runtime.produceState(emptyMap<Long, Pair<String?, Int>>(), queues, keys) {
+        value = queues.associate { q -> val k = vm.queueKeysOf(q.id); q.id to (k.getOrNull(q.currentIndex) to k.size) }
+    }
+    LaunchedEffect(openedId) { if (openedIsActive && s.index > 2) listState.scrollToItem(s.index - 2) else listState.scrollToItem(0) }
+
+    // Queue cards keep their own order while being dragged, then it's saved
+    val cardOrder = remember { androidx.compose.runtime.mutableStateListOf<QueueEntity>() }
+    val cardsReorder = rememberReorderState()
+    LaunchedEffect(queues, cardsReorder.key) { if (cardsReorder.key == null) { cardOrder.clear(); cardOrder.addAll(queues) } }
 
     // Keys that stay with a song while it is dragged to a new position (duplicates get a running number).
     val stableKeys = remember(qItems) {
@@ -95,38 +134,82 @@ fun QueuesView(vm: MainViewModel) {
         qItems.map { r -> val k = r?.track?.key ?: "missing"; val n = (seen[k] ?: 0) + 1; seen[k] = n; "$k#$n" }
     }
     val reorder = rememberReorderState()
-    val remaining = qItems.drop(s.index + 1).sumOf { it?.track?.durationMs ?: 0 } + (s.durationMs - s.positionMs).coerceAtLeast(0)
+    val remaining = if (openedIsActive) qItems.drop(s.index + 1).sumOf { it?.track?.durationMs ?: 0 } + (s.durationMs - s.positionMs).coerceAtLeast(0)
+        else qItems.sumOf { it?.track?.durationMs ?: 0 }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircleIconButton(Icons.Rounded.KeyboardArrowDown, "Back to player") { vm.showQueues = false }
-            Text("Queues", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.headlineSmall)
-            CircleIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous queue") { vm.engine.adjacentQueue(-1) }
-            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-            CircleIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next queue") { vm.engine.adjacentQueue(1) }
-            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-            queues.firstOrNull { it.id == s.queueId }?.let { q -> CircleIconButton(Icons.Rounded.MoreVert, "Queue options") { queueMenu = q } }
+            LabeledIconButton(Icons.Rounded.KeyboardArrowDown, "Back to player", fg, iconSize = 28.dp) { vm.showQueues = false; vm.openedQueueId = null }
+            Text(tr("Queues"), Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.headlineSmall, color = fg)
+            opened?.let { q -> LabeledIconButton(Icons.Rounded.MoreVert, "Queue options", fg) { queueMenu = q } }
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(queues, key = { it.id }) { q ->
+        Text(tr("Drag to reorder · ✕ to close"), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = muted)
+
+        // ---- the queue cards
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 236.dp).padding(top = 6.dp), state = cardsState,
+            contentPadding = PaddingValues(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(cardOrder, key = { _, q -> q.id }) { i, q ->
                 val active = q.id == s.queueId
-                Surface(shape = CircleShape, color = if (active) cs.primary else cs.surfaceVariant,
-                    modifier = Modifier.combinedClickable(onClick = { vm.switchQueue(q.id) }, onLongClick = { queueMenu = q })) {
-                    Text(q.name, Modifier.padding(horizontal = 12.dp, vertical = 6.dp).widthIn(max = 150.dp),
-                        color = if (active) cs.onPrimary else cs.onSurface, style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val isOpen = q.id == openedId
+                val (curKey, count) = summaries[q.id] ?: (null to 0)
+                val sub = when {
+                    active && s.isPlaying -> tr("Playing") + " · ${s.index + 1} " + tr("of") + " ${s.count}"
+                    active -> tr("Paused") + " · ${s.index + 1} " + tr("of") + " ${s.count}"
+                    q.currentIndex == 0 && q.currentPositionMs == 0L -> tr("Ready · tap a song to start")
+                    else -> tr("Song") + " ${q.currentIndex + 1} " + tr("of") + " $count · ${formatTime(q.currentPositionMs)}"
+                }
+                Row(Modifier.reorderItem(this, cardsReorder, q.id).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                    .background(if (isOpen) accent.copy(alpha = 0.22f) else card)
+                    .then(if (isOpen) Modifier.border(1.5.dp, accent, RoundedCornerShape(18.dp)) else Modifier)
+                    .combinedClickable(onClick = { vm.openedQueueId = q.id }, onLongClick = { queueMenu = q })
+                    .padding(start = 2.dp, end = 2.dp, top = 6.dp, bottom = 6.dp)
+                    .alpha(if (active || isOpen) 1f else 0.75f),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    DragHandle(cardsState, i, cardOrder.lastIndex, { from, to ->
+                        if (from in cardOrder.indices && to in cardOrder.indices) {
+                            cardOrder.add(to, cardOrder.removeAt(from))
+                            vm.engine.setQueueOrder(cardOrder.map { it.id })
+                        }
+                    }, state = cardsReorder, key = q.id)
+                    Artwork(curKey?.let { byKey[it]?.track?.art() }, size = 42.dp, shape = RoundedCornerShape(10.dp))
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(q.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, color = fg)
+                        Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = muted)
+                    }
+                    if (active && s.isPlaying) PlayingBars(accent, Modifier.width(18.dp), true)
+                    LabeledIconButton(Icons.Rounded.Close, "Close queue", fg, iconSize = 20.dp, size = 40.dp) { vm.closeQueue(q) }
                 }
             }
         }
-        Text("${keys.size} songs · ${s.index + 1} of ${keys.size} · ${formatTime(remaining)} left",
-            Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+
+        // ---- songs of the open queue
+        Text((opened?.name ?: tr("Queue")) + " · ${qItems.size} " + tr("songs") + " · ${formatTime(remaining)}" + if (openedIsActive) " " + tr("left") else "",
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!openedIsActive && qItems.isNotEmpty()) Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card)
+            .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.PlayCircle, null, tint = accent, modifier = Modifier.size(18.dp))
+            Text(tr("Not playing · tap a song to start this queue"), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodySmall, color = muted)
+        }
 
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) {
-            if (qItems.size > 1) item(key = "tip") { OneTimeTip(vm, listOf("queue_swipe" to "Swipe a song sideways to remove it, or drag its handle to move it")) }
+            if (openedIsActive && qItems.size > 1) item(key = "tip") { OneTimeTip(vm, listOf("queue_swipe" to "Swipe a song sideways to remove it, or drag its handle to move it")) }
             if (qItems.isEmpty()) item(key = "empty") {
                 EmptyState(Icons.AutoMirrored.Rounded.QueueMusic, "The queue is empty", "Play a song, album or playlist and it lines up here.", button = "Shuffle all") { vm.shuffleAll() }
             }
-            itemsIndexed(qItems, key = { i, _ -> stableKeys[i] }) { i, r ->
+            if (!openedIsActive) {
+                // A queue that isn't playing: faded rows; tapping one starts the queue from that song
+                itemsIndexed(qItems, key = { i, _ -> "o" + stableKeys[i] }) { i, r ->
+                    Row(Modifier.fillMaxWidth().clickable(enabled = r != null) { r?.let { vm.engine.startQueueAt(openedId, it.track.key); vm.openedQueueId = null } }
+                        .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp).alpha(0.6f), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${i + 1}", Modifier.width(26.dp), style = MaterialTheme.typography.labelSmall, color = muted)
+                        Artwork(r?.track?.art(), size = 40.dp)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(r?.track?.title ?: tr("Missing file"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, color = fg)
+                            Text(r?.track?.artist?.ifEmpty { tr("Unknown artist") } ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = muted)
+                        }
+                    }
+                }
+            } else itemsIndexed(qItems, key = { i, _ -> stableKeys[i] }) { i, r ->
                 val idx by androidx.compose.runtime.rememberUpdatedState(i)
                 val playing = i == s.index
                 // Swipe a row away to remove it from the queue (Musicolet 5.9); the playing song is protected.
@@ -136,36 +219,34 @@ fun QueuesView(vm: MainViewModel) {
                 androidx.compose.material3.SwipeToDismissBox(dismiss, modifier = Modifier.reorderItem(this, reorder, stableKeys[i]),
                     enableDismissFromStartToEnd = !playing && reorder.key == null, enableDismissFromEndToStart = !playing && reorder.key == null,
                     backgroundContent = {
-                        Box(Modifier.fillMaxSize().background(cs.errorContainer).padding(horizontal = 20.dp), contentAlignment =
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 20.dp), contentAlignment =
                             if (dismiss.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd) {
-                            Icon(Icons.Rounded.Delete, "Remove", tint = cs.onErrorContainer)
+                            Icon(Icons.Rounded.Delete, "Remove", tint = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }) {
-                val cardLook = LocalListStyle.current.cards
                 Row(
-                    Modifier.fillMaxWidth()
-                        .then(if (cardLook) Modifier.padding(horizontal = 8.dp, vertical = 2.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) else Modifier)
-                        .background(if (playing) cs.secondaryContainer else if (cardLook) cs.surfaceContainer else cs.background)
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp).clip(RoundedCornerShape(14.dp))
+                        .background(if (playing) accent.copy(alpha = 0.22f) else bg)
                         .combinedClickable(onClick = { vm.engine.jumpTo(i) }, onLongClick = { songMenu = i })
-                        .padding(start = 12.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                        .padding(start = 8.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (playing) PlayingBars(cs.primary, Modifier.width(18.dp), s.isPlaying)
-                    else Text("${i + 1}", Modifier.width(18.dp), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    if (playing) PlayingBars(accent, Modifier.width(18.dp), s.isPlaying)
+                    else Text("${i + 1}", Modifier.width(18.dp), style = MaterialTheme.typography.labelSmall, color = muted)
                     Spacer(Modifier.width(8.dp))
                     Artwork(r?.track?.art(), size = 40.dp)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(r?.track?.title ?: "Missing file", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyLarge, color = if (playing) cs.primary else cs.onSurface)
-                        Text((if (playing) "Playing · ${formatTime(s.positionMs)} / ${formatTime(s.durationMs)}" else r?.track?.artist?.ifEmpty { "Unknown artist" } ?: "") +
-                            if (r?.track?.key == vm.engine.stopAfterKey || (playing && s.stopAfterCurrent)) " · stops after" else "",
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        Text(r?.track?.title ?: tr("Missing file"), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyLarge, color = if (playing) accent else fg)
+                        Text((if (playing) tr("Playing") + " · ${formatTime(s.positionMs)} / ${formatTime(s.durationMs)}" else r?.track?.artist?.ifEmpty { tr("Unknown artist") } ?: "") +
+                            if (r?.track?.key == vm.engine.stopAfterKey || (playing && s.stopAfterCurrent)) " · " + tr("stops after") else "",
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = muted)
                     }
                     val qPlays = r?.playsTotal ?: 0
-                    if (LocalListStyle.current.showPlays && qPlays > 0) Text("$qPlays", Modifier.padding(end = 2.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(cs.surfaceVariant).padding(horizontal = 7.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+                    if (LocalListStyle.current.showPlays && qPlays > 0) Text("$qPlays", Modifier.padding(end = 2.dp).clip(RoundedCornerShape(8.dp)).background(card).padding(horizontal = 7.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1)
                     DragHandle(listState, idx, qItems.lastIndex, { from, to -> vm.engine.moveInQueue(from, to) }, state = reorder, key = stableKeys[i])
-                    androidx.compose.material3.IconButton({ songMenu = i }, Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreVert, "More", tint = cs.onSurfaceVariant) }
+                    androidx.compose.material3.IconButton({ songMenu = i }, Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreVert, "More", tint = muted) }
                 }
                 }
             }
@@ -175,20 +256,20 @@ fun QueuesView(vm: MainViewModel) {
     queueMenu?.let { q ->
         val active = q.id == s.queueId
         ActionSheet(q.name, if (active) "Current queue" else "Saved queue", null, buildList {
-            if (!active) add(MenuAction("Switch to this queue", Icons.Rounded.VerticalAlignTop) { vm.switchQueue(q.id) })
+            if (!active) add(MenuAction("Play this queue", Icons.Rounded.VerticalAlignTop) { vm.switchQueue(q.id); vm.openedQueueId = null })
             add(MenuAction("Rename", Icons.Rounded.Edit) { renaming = q })
             if (active) {
                 add(MenuAction("Duplicate", Icons.Rounded.ContentCopy) { vm.engine.duplicateQueue() })
                 add(MenuAction("Save as playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) { savingAs = true })
                 add(MenuAction("Clear", Icons.Rounded.ClearAll) { vm.engine.clearQueue() })
             }
-            add(MenuAction("Delete queue", Icons.Rounded.Delete) { vm.engine.deleteQueue(q.id) })
+            add(MenuAction("Close queue", Icons.Rounded.Close) { vm.closeQueue(q) })
         }) { queueMenu = null }
     }
     renaming?.let { q -> TextPrompt("Rename queue", q.name, { renaming = null }) { vm.engine.renameQueue(q.id, it) } }
     if (savingAs) TextPrompt("Save queue as playlist", queues.firstOrNull { it.id == s.queueId }?.name ?: "Queue", { savingAs = false }) { vm.queueToPlaylist(it) }
     songMenu?.let { i ->
-        val r = qItems.getOrNull(i)
+        val r = if (openedIsActive) qItems.getOrNull(i) else null
         val t = r?.track
         if (t == null) { songMenu = null; return@let }
         ActionSheet(t.title, t.artist, t.art(), listOf(

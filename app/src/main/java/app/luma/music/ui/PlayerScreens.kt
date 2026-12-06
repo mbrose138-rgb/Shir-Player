@@ -82,6 +82,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.pointerInput
@@ -101,6 +103,9 @@ import app.luma.music.playback.artUri
 import app.luma.music.ui.theme.PlayerColors
 import app.luma.music.ui.theme.rememberPlayerColors
 
+/** Decode size of the big Now Playing artwork (same every time, so it comes straight from memory). */
+const val PLAYER_ART_PX = 1024
+
 @Composable
 fun MiniPlayer(vm: MainViewModel, modifier: Modifier = Modifier) {
     val s by vm.engine.state.collectAsStateWithLifecycle()
@@ -108,6 +113,16 @@ fun MiniPlayer(vm: MainViewModel, modifier: Modifier = Modifier) {
     val view = androidx.compose.ui.platform.LocalView.current
     val t = s.track ?: return
     val pc = rememberPlayerColors(t.art(), settings.artworkTintedPlayer)
+    // Get the big player artwork (and the blurred background) ready in memory as soon as the song changes,
+    // so opening Now Playing shows them straight away.
+    val prefetchCtx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(t.key, settings.playerBackground, settings.playerBlurDp) {
+        val loader = coil.Coil.imageLoader(prefetchCtx)
+        loader.enqueue(coil.request.ImageRequest.Builder(prefetchCtx).data(t.art()).size(PLAYER_ART_PX).build())
+        if (settings.playerBackground == app.luma.music.data.PlayerBackground.BLURRED_ARTWORK)
+            loader.enqueue(coil.request.ImageRequest.Builder(prefetchCtx).data(t.art()).size(360).allowHardware(false)
+                .transformations(BlurTransformation(settings.playerBlurDp)).build())
+    }
     // Swipe left / right to change song, swipe up to open Now Playing
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     var dx by remember { mutableFloatStateOf(0f) }
@@ -201,15 +216,22 @@ fun NowPlayingScreen(vm: MainViewModel) {
         app.luma.music.data.FfRwButtons.LONG_AUDIO_ONLY -> s.durationMs >= settings.longAudioMinutes * 60_000L
     }
 
-    Box(Modifier.fillMaxSize().background(if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.surface else pc.background)
+    // Swipe down: the player follows your finger, and is gone the moment you let go past the line
+    val dragY = remember { androidx.compose.animation.core.Animatable(0f) }
+    val dragScope = rememberCoroutineScope()
+    val closeAt = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
+    Box(Modifier.fillMaxSize()
+        .graphicsLayer { translationY = dragY.value }
+        .background(if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.surface else pc.background)
         .pointerInput(settings.swipeDownClosesPlayer) {
             if (!settings.swipeDownClosesPlayer) return@pointerInput
-            var total = 0f
             detectVerticalDragGestures(
-                onDragStart = { total = 0f },
-                onDragEnd = { if (total > 260f) vm.playerOpen = false; total = 0f },
-                onDragCancel = { total = 0f },
-            ) { _, dy -> total += dy }
+                onDragEnd = {
+                    if (dragY.value > closeAt) { vm.playerClosedBySwipe = true; vm.playerOpen = false }
+                    else dragScope.launch { dragY.animateTo(0f, androidx.compose.animation.core.tween(150)) }
+                },
+                onDragCancel = { dragScope.launch { dragY.snapTo(0f) } },
+            ) { change, dy -> change.consume(); dragScope.launch { dragY.snapTo((dragY.value + dy).coerceAtLeast(0f)) } }
         }) {
         // Blurred artwork background (Musicolet 6.11): centre-cropped, blurred, dimmed
         if (bgMode == app.luma.music.data.PlayerBackground.BLURRED_ARTWORK && t != null) {
@@ -242,7 +264,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
         } else {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = if (compact) 4.dp else 12.dp), contentAlignment = Alignment.Center) {
                 val side = minOf(maxWidth, maxHeight)
-                Artwork(t?.art(), size = side, shape = artShape, modifier = Modifier
+                Artwork(t?.art(), size = side, shape = artShape, requestPx = PLAYER_ART_PX, modifier = Modifier
                     .combinedClickable(enabled = t != null, onClick = {
                         when (settings.artTapAction) {
                             1 -> { buzz(); vm.engine.togglePlay() }
@@ -427,6 +449,9 @@ fun NowPlayingScreen(vm: MainViewModel) {
 
 fun formatSpeed(sp: Float): String = (if (sp == sp.toInt().toFloat()) "${sp.toInt()}" else "%.4f".format(sp).trimEnd('0').trimEnd('.')) + "×"
 
+/** The sleep timer's times, in order. */
+private val SLEEP_TIMES = listOf(15, 30, 60)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SleepDialog(vm: MainViewModel, last: Int, onDismiss: () -> Unit) {
@@ -435,7 +460,8 @@ private fun SleepDialog(vm: MainViewModel, last: Int, onDismiss: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     // First choose how it ends: after a time, or after a number of songs
     var bySongs by remember { mutableStateOf(false) }
-    var minutes by remember { mutableFloatStateOf(last.coerceIn(5, 180).toFloat()) }
+    // Times: 15 min, 30 min or 1 hour
+    var minutes by remember { mutableFloatStateOf((if (last in SLEEP_TIMES) last else 30).toFloat()) }
     var songs by remember { mutableFloatStateOf(1f) }
     val active = st.sleepEndsAt > 0 || st.sleepSongsLeft > 0
     val timeFmt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
@@ -479,11 +505,14 @@ private fun SleepDialog(vm: MainViewModel, last: Int, onDismiss: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             if (bySongs) StepSlider(songs, { songs = it }, 1f..20f, 1f, "songs")
             else {
-                StepSlider(minutes, { minutes = it }, 5f..180f, 5f, "time")
-                val quick = (settings.recentSleepMinutes + listOf(15, 30, 45, 60)).distinct().take(4)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    quick.forEach { m ->
-                        androidx.compose.material3.SuggestionChip({ minutes = m.toFloat() }, label = { Text(if (m >= 60 && m % 60 == 0) "${m / 60} h" else "$m min") })
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SLEEP_TIMES.forEach { m ->
+                        val on = minutes.toInt() == m
+                        Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp))
+                            .background(if (on) cs.primary else cs.surfaceContainerHigh).clickable { minutes = m.toFloat() },
+                            contentAlignment = Alignment.Center) {
+                            Text(if (m >= 60) "1 h" else "$m min", style = MaterialTheme.typography.titleMedium, color = if (on) cs.onPrimary else cs.onSurface)
+                        }
                     }
                 }
             }

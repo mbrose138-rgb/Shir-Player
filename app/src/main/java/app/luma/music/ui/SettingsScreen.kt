@@ -302,6 +302,8 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             choice("Shuffle by", s.shuffleMode, { when (it) { ShuffleMode.SONGS -> "Songs"; ShuffleMode.ALBUMS -> "Albums (songs stay in order)"; ShuffleMode.ARTISTS -> "Artists (songs grouped)"; ShuffleMode.FOLDERS -> "Folders (songs stay in order)" } }) { v -> u { it.copy(shuffleMode = v) } },
             PSwitch("Shuffle only songs below the current one", "Songs already played keep their place", s.shuffleOnlyBelowCurrent) { v -> u { it.copy(shuffleOnlyBelowCurrent = v) } },
             PHeader("Volume"),
+            PChoice("Volume steps", listOf("15 (phone's own)", "30", "45", "60"), listOf(15, 30, 45, 60).indexOf(s.volumeSteps).coerceAtLeast(0),
+                listOf("The volume buttons work as normal", "Each press is half as big", "Each press is a third as big", "Each press is a quarter as big")) { i -> u { it.copy(volumeSteps = listOf(15, 30, 45, 60)[i]) } },
             PSwitch("Pause when the volume is muted", null, s.pauseWhenMuted) { v -> u { it.copy(pauseWhenMuted = v) } },
             PSwitch("Resume when unmuted", "Only if it was paused by muting", s.resumeWhenUnmuted, s.pauseWhenMuted) { v -> u { it.copy(resumeWhenUnmuted = v) } },
             PSwitch("Warn instead of playing at zero volume", null, s.preventPlayAtZeroVolume) { v -> u { it.copy(preventPlayAtZeroVolume = v) } },
@@ -337,6 +339,8 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             PSlider("Queues to keep", { "${it.toInt()} newest" }, s.maxQueues.toFloat(), 1f..30f, 28) { v -> u { it.copy(maxQueues = v.toInt()) } },
             PSwitch("Continue other queues from where they left off", "When switching to the next or previous queue", s.resumeQueueFromLastPosition) { v -> u { it.copy(resumeQueueFromLastPosition = v) } },
             PSwitch("Reshuffle a queue when it ends", "Shuffled queues only, with Repeat queue on", s.reshuffleOnQueueEnd) { v -> u { it.copy(reshuffleOnQueueEnd = v) } },
+            PChoice("When a queue ends", listOf("Stop", "Open the next queue (paused)", "Play the next queue", "Start this queue again"), s.queueEndAction.coerceIn(0, 3),
+                listOf("The music stops at the end of the last song", "The next queue is ready; press play to start it", "Carries straight on with the next queue", "Plays the same queue again from the top")) { v -> u { it.copy(queueEndAction = v) } },
             PSwitch("Allow the same song twice in a queue", null, s.allowDuplicatesInQueue) { v -> u { it.copy(allowDuplicatesInQueue = v) } },
         )),
         SettingsPageDef("resume", "Resume and play count", "Song positions, what counts as a play", Icons.Rounded.History, listOf(
@@ -521,6 +525,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         listOf<Pref>(PHeader("Speed")) + pick("Speed control") +
         PHeader("Between songs") + pick("Fade between songs", "Crossfade") + d("Fade length", "Fade curve", "Fade on play and pause", "Pause after each song", "Skip silence") +
         PHeader("Sleep timer") + pick("Fade out at the end", "Let the last song finish") +
+        PHeader("Volume") + pick("Volume steps") +
         dh("Buttons") + d("Previous button restarts the song after", "Headphone and car next/previous buttons", "Fast-forward step", "Rewind step", "Repeat button") +
         dh("Shuffle") + d("Shuffle by", "Shuffle only songs below the current one"))
 
@@ -551,7 +556,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         d("Only for songs longer than", "Resume without asking", "Save position every", "Forget position this close to the end") +
         PHeader("Play count") + pick("A play counts after") + d("Share of the song", "Listening time") +
         dh("Queues") + d("A new queue for each folder, album, artist or playlist", "When a queue with that name already exists", "Queues to keep",
-            "Continue other queues from where they left off", "Reshuffle a queue when it ends", "Allow the same song twice in a queue"))
+            "Continue other queues from where they left off", "Reshuffle a queue when it ends", "When a queue ends", "Allow the same song twice in a queue"))
 
     val notif = SettingsPageDef("notification", "Notification and lock screen", "Notification buttons, lock screen" + if (dev) ", widgets" else "", ic.Notifications,
         listOf<Pref>(PHeader("Lock screen")) + pick("Shir Player lock screen", "Large lock screen buttons", "Test the Shir Player lock screen") +

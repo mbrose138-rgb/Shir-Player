@@ -110,7 +110,7 @@ fun LumaRoot(vm: MainViewModel) {
     val now by vm.nowBrief.collectAsStateWithLifecycle()
     val prompt by vm.engine.resumePrompt.collectAsStateWithLifecycle()
     val top = vm.stack.lastOrNull()
-    val onPlayer = vm.tab == Tab.PLAYING && top == null
+    val onPlayer = vm.playerShown
 
     // Back at the root: optionally "press again to exit" (Musicolet 5.6)
     var lastBack by remember { mutableStateOf(0L) }
@@ -120,18 +120,18 @@ fun LumaRoot(vm: MainViewModel) {
         else { lastBack = now2; Toast.makeText(ctx, "Press Back again to exit", Toast.LENGTH_SHORT).show() }
     }
     // As the launcher, Back on Home goes nowhere (there is nothing behind the home screen).
-    BackHandler(enabled = settings.useAsLauncher && vm.tab == Tab.HOME && top == null && vm.selection.isEmpty()) { }
+    BackHandler(enabled = settings.useAsLauncher && vm.tab == Tab.HOME && top == null && vm.selection.isEmpty() && !vm.playerShown) { }
     // Predictive back: while swiping back from a page the page shrinks a little, so you can see where you're going.
     var backProgress by remember { mutableStateOf(0f) }
-    androidx.activity.compose.PredictiveBackHandler(enabled = vm.selection.isNotEmpty() || vm.stack.isNotEmpty() || vm.tab != Tab.HOME || (vm.tab == Tab.PLAYING && vm.showQueues)) { events ->
+    androidx.activity.compose.PredictiveBackHandler(enabled = vm.selection.isNotEmpty() || vm.stack.isNotEmpty() || vm.tab != Tab.HOME || vm.playerShown) { events ->
         try {
             events.collect { e -> backProgress = e.progress }
             backProgress = 0f
-            if (vm.tab == Tab.PLAYING && vm.showQueues && vm.stack.isEmpty()) vm.showQueues = false else vm.back()
+            vm.back()
         } catch (c: kotlinx.coroutines.CancellationException) { backProgress = 0f; throw c }
     }
     // Launcher option: no status or navigation bar on Home (swipe from the edge to show them briefly)
-    val onHomeRoot = vm.tab == Tab.HOME && top == null
+    val onHomeRoot = vm.tab == Tab.HOME && top == null && !vm.playerShown
     LaunchedEffect(onHomeRoot, settings.hideSystemBarsOnHome, settings.useAsLauncher) {
         val act = ctx as? Activity ?: return@LaunchedEffect
         val bars = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
@@ -193,12 +193,21 @@ fun LumaRoot(vm: MainViewModel) {
                 Screen.EditHome -> EditHomeScreen(vm)
                 Screen.YearReview -> YearReviewScreen(vm)
                 null -> when (d.tab) {
-                    Tab.PLAYING -> PlayingTab(vm)
                     Tab.LIBRARY -> LibraryScreen(vm)
                     else -> HomeScreen(vm)
                 }
             }
         }
+
+        // The player sits on top of the page you opened it from. Opening slides it up; swiping it down it follows
+        // your finger and is gone the moment you let go; the close button / Back slide it down quickly.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = vm.playerShown,
+            enter = if (vm.lowPower || settings.animationSpeed <= 0) androidx.compose.animation.EnterTransition.None
+                else androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it },
+            exit = if (vm.playerClosedBySwipe || vm.lowPower || settings.animationSpeed <= 0) androidx.compose.animation.ExitTransition.None
+                else androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.FastOutLinearInEasing)) { it },
+        ) { PlayingTab(vm) }
 
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -380,7 +389,6 @@ fun TopNavBar(vm: MainViewModel) {
         if (st.useAsLauncher) BarIcon(Icons.Rounded.Apps, "All apps", false) { vm.open(Screen.Apps) }
         Spacer(Modifier.weight(1f))
         BarIcon(Icons.Rounded.Home, "Home", vm.tab == Tab.HOME) { vm.selectTab(Tab.HOME) }
-        BarIcon(Icons.Rounded.Album, "Playing", false) { vm.selectTab(Tab.PLAYING) }
         BarIcon(Icons.Rounded.LibraryMusic, "Library", vm.tab == Tab.LIBRARY) { vm.selectTab(Tab.LIBRARY) }
     }
 }

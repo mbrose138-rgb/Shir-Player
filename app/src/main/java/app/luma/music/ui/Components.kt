@@ -114,9 +114,11 @@ fun Artwork(
     fallback: ImageVector = Icons.Rounded.MusicNote,
     /** width / height of the frame; the image is centre-cropped into it, never stretched. */
     aspect: Float = 1f,
+    /** Fixed decode size in pixels (the player uses one size everywhere so the picture is ready in memory). */
+    requestPx: Int? = null,
 ) {
     val ctx = LocalContext.current
-    val px = with(LocalDensity.current) { (size ?: 320.dp).roundToPx() }
+    val px = requestPx ?: with(LocalDensity.current) { (size ?: 320.dp).roundToPx() }
     val m = (if (size != null) modifier.width(size) else modifier.fillMaxWidth()).aspectRatio(aspect).clip(shape)
     // No artwork: a soft two-tone gradient from the theme (each song/album gets its own angle and mix) with the icon on top
     val cs = MaterialTheme.colorScheme
