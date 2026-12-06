@@ -24,8 +24,14 @@ data class TrackRow(
     val favourite: Boolean?,
 )
 
+/** Just enough of a track to tell whether its file changed since the last scan. */
+data class TrackFingerprint(val key: String, val mediaId: Long, val sizeBytes: Long, val dateModified: Long)
+
 @Dao
 interface TrackDao {
+    @Query("SELECT `key`, mediaId, sizeBytes, dateModified FROM tracks WHERE present = 1")
+    suspend fun fingerprints(): List<TrackFingerprint>
+
     @Query(
         """SELECT t.*, s.playsTotal, s.playsWeek, s.playsMonth, s.playsYear, s.weekId, s.monthId, s.yearId, s.lastPlayedAt,
                   s.lastPositionMs, s.favourite
