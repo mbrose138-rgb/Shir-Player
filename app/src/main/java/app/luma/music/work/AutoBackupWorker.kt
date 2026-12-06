@@ -26,7 +26,8 @@ class AutoBackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         val c = (applicationContext as LumaApp).container
         val s = c.settings.flow.first()
-        if (s.autoBackup == AutoBackup.OFF || s.autoBackupFolderUri.isEmpty()) return Result.success()
+        val now = inputData.getBoolean("now", false)
+        if ((s.autoBackup == AutoBackup.OFF && !now) || s.autoBackupFolderUri.isEmpty()) return Result.success()
         val tree = Uri.parse(s.autoBackupFolderUri)
         val r = applicationContext.contentResolver
         return runCatching {
@@ -34,6 +35,7 @@ class AutoBackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
             val doc = DocumentsContract.createDocument(r, dir, "application/zip", "ShirPlayer-auto-${LocalDate.now()}.zip") ?: return Result.retry()
             writeBackup(applicationContext, c, doc)
             prune(tree)
+            c.settings.update { it.copy(lastAutoBackupAt = System.currentTimeMillis()) }
             Result.success()
         }.getOrElse { Result.retry() }
     }
@@ -60,6 +62,11 @@ class AutoBackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
             val days = if (mode == AutoBackup.DAILY) 1L else 7L
             wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE,
                 PeriodicWorkRequestBuilder<AutoBackupWorker>(days, TimeUnit.DAYS).build())
+        }
+
+        /** "Back up to the folder now": one automatic backup straight away. */
+        fun runNow(ctx: Context) {
+            WorkManager.getInstance(ctx).enqueue(androidx.work.OneTimeWorkRequestBuilder<AutoBackupWorker>().setInputData(androidx.work.workDataOf("now" to true)).build())
         }
 
         /** On launch: make sure the schedule matches the setting (e.g. after a restore). */
