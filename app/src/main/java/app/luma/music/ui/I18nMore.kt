@@ -307,6 +307,8 @@ internal object I18nMore {
         "Pitch" to "גובה צליל",
         "Pitch follows speed" to "הגובה עוקב אחרי המהירות",
         "Clearest sound when faster or slower, but voices go higher or lower" to "הצליל הכי נקי במהירות שונה, אבל הקולות נשמעים גבוהים או נמוכים יותר",
+        "Music-quality speed changes" to "שינויי מהירות באיכות מוזיקה",
+        "Keeps music clear when it plays faster or slower. Off: Android's standard way, made for speech. Applies from the next speed change" to "שומר על מוזיקה נקייה כשהיא מתנגנת מהר או לאט יותר. כבוי: הדרך הרגילה של אנדרואיד, שנועדה לדיבור. חל משינוי המהירות הבא",
     )
     private fun yi(): Map<String, String> = mapOf(
         "Buttons and text follow the album art" to "די קנעפּלעך און דער טעקסט נעמען די פֿאַרבן פֿון דער אַלבום־הילע",
@@ -613,6 +615,8 @@ internal object I18nMore {
         "Pitch" to "טאָנהייך",
         "Pitch follows speed" to "די טאָנהייך גייט מיט דער גיכקייט",
         "Clearest sound when faster or slower, but voices go higher or lower" to "דער קלאָרסטער קלאַנג ווען גיכער אָדער פּאַמעלעכער, אָבער קולות ווערן העכער אָדער נידעריקער",
+        "Music-quality speed changes" to "גיכקייט־ענדערונגען אין מוזיק־קוואַליטעט",
+        "Keeps music clear when it plays faster or slower. Off: Android's standard way, made for speech. Applies from the next speed change" to "האַלט די מוזיק קלאָר ווען זי שפּילט גיכער אָדער פּאַמעלעכער. אויס: Android'ס געוויינטלעכער אופֿן, געמאַכט פֿאַר רעדן. גילט פֿון דער קומעדיקער גיכקייט־ענדערונג",
     )
     private fun fr(): Map<String, String> = mapOf(
         "Buttons and text follow the album art" to "Les boutons et le texte suivent la pochette",
@@ -919,6 +923,8 @@ internal object I18nMore {
         "Pitch" to "Tonalité",
         "Pitch follows speed" to "La tonalité suit la vitesse",
         "Clearest sound when faster or slower, but voices go higher or lower" to "Son le plus net en accéléré ou ralenti, mais les voix montent ou descendent",
+        "Music-quality speed changes" to "Changements de vitesse qualité musique",
+        "Keeps music clear when it plays faster or slower. Off: Android's standard way, made for speech. Applies from the next speed change" to "Garde la musique nette en accéléré ou ralenti. Désactivé : méthode standard d'Android, faite pour la voix. S'applique au prochain changement de vitesse",
     )
     private fun es(): Map<String, String> = mapOf(
         "Buttons and text follow the album art" to "Los botones y el texto siguen la portada",
@@ -1225,6 +1231,8 @@ internal object I18nMore {
         "Pitch" to "Tono",
         "Pitch follows speed" to "El tono sigue la velocidad",
         "Clearest sound when faster or slower, but voices go higher or lower" to "Sonido más limpio al acelerar o ralentizar, pero las voces suben o bajan",
+        "Music-quality speed changes" to "Cambios de velocidad con calidad musical",
+        "Keeps music clear when it plays faster or slower. Off: Android's standard way, made for speech. Applies from the next speed change" to "Mantiene la música clara al acelerar o ralentizar. Desactivado: el método estándar de Android, pensado para voz. Se aplica desde el próximo cambio de velocidad",
     )
     val TABLE: Map<String, Map<String, String>> by lazy { mapOf("he" to he(), "yi" to yi(), "fr" to fr(), "es" to es()) }
 }

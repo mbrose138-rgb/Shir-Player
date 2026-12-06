@@ -76,7 +76,8 @@ class PlaybackEngine(
             androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(false) // the equaliser works on 16-bit PCM
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                .setAudioProcessorChain(androidx.media3.exoplayer.audio.DefaultAudioSink.DefaultAudioProcessorChain(LumaEqProcessor()))
+                // Equaliser, then silence skipping, then speed/pitch (music-quality stretcher, see HqStretch.kt)
+                .setAudioProcessorChain(LumaAudioChain(LumaEqProcessor()))
                 .build()
     }.setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
 
@@ -197,6 +198,7 @@ class PlaybackEngine(
         eq.configure(s.eqEngine, s.eqBands, s.balance)
         player.pauseAtEndOfMediaItems = s.pauseAfterEachSong
         fineVolume.setSteps(s.volumeSteps)
+        HqStretch.enabled = s.hqSpeed
         shareArtwork = s.shareArtworkWithSystem
         applyVolume()
         publish()

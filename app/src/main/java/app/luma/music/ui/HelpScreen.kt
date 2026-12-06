@@ -20,6 +20,7 @@ import app.luma.music.BuildConfig
 
 private val WHATS_NEW = listOf(
     "0.4" to listOf(
+        "Much clearer sound when playing faster or slower: a music-quality speed and pitch engine",
         "Pitch slider under the speed, plus \"Pitch follows speed\" for the clearest sound when faster or slower",
         "Fixes from a full bug check: queue page taps, smoother swipe-down, song positions no longer wiped by quick skips, equaliser dragging, scans after changing reading settings",
         "Now Playing opens instantly with its artwork and colours",
@@ -168,6 +169,7 @@ fun HelpScreen(vm: MainViewModel) {
                 "AndroidX, Jetpack Compose, Media3 (ExoPlayer), Room, DataStore, WorkManager — Apache 2.0",
                 "Kotlin, kotlinx.coroutines, kotlinx.serialization — Apache 2.0",
                 "Coil — Apache 2.0",
+                "Signalsmith Stretch and Signalsmith Linear (speed and pitch) — MIT",
                 "jaudiotagger — LGPL 2.1 (used unmodified as a library)",
                 "Jellyfin media3-ffmpeg-decoder / FFmpeg — LGPL 2.1+",
                 "Visual style inspired by PixelPlayer; behaviour inspired by Musicolet. Shir Player is not affiliated with either.",

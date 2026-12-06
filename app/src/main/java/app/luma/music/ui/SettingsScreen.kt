@@ -358,6 +358,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
         )),
         SettingsPageDef("timers", "Transitions and sleep timer", "Fades between songs, sleep", Icons.Rounded.Timer, listOf(
             PSwitch("Fade between songs", "Fade out, then fade in the next song", s.fadeEnabled) { v -> u { it.copy(fadeEnabled = v) } },
+            PSwitch("Music-quality speed changes", "Keeps music clear when it plays faster or slower. Off: Android's standard way, made for speech. Applies from the next speed change", s.hqSpeed) { v -> u { it.copy(hqSpeed = v) } },
             PSwitch("Crossfade", "The next song starts while this one fades out. Off: fade out, then fade in", s.crossfade, s.fadeEnabled) { v -> u { it.copy(crossfade = v) } },
             PSlider("Fade length", { "%.1f s".format(it) }, s.fadeMs / 1000f, 0.5f..10f, enabled = s.fadeEnabled) { v -> u { it.copy(fadeMs = (v * 1000).toLong()) } },
             choice("Fade curve", s.fadeCurve, { if (it == FadeCurve.SMOOTH) "Smooth" else "Linear" }, enabled = s.fadeEnabled) { v -> u { it.copy(fadeCurve = v) } },
@@ -522,7 +523,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         d("Hold previous / next to rewind / fast-forward", "\"Save queue as playlist\" in the player menu", "Player buttons bar", "Keep screen on in player", "Volume slider in player"))
 
     val playback = SettingsPageDef("playback", "Playback", "Speed, fades, sleep timer" + if (dev) ", buttons, shuffle" else "", ic.PlayCircle,
-        listOf<Pref>(PHeader("Speed")) + pick("Speed control") +
+        listOf<Pref>(PHeader("Speed")) + pick("Speed control") + d("Music-quality speed changes") +
         PHeader("Between songs") + pick("Fade between songs", "Crossfade") + d("Fade length", "Fade curve", "Fade on play and pause", "Pause after each song", "Skip silence") +
         PHeader("Sleep timer") + pick("Fade out at the end", "Let the last song finish") +
         PHeader("Volume") + pick("Volume steps") +

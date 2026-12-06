@@ -5,6 +5,7 @@ Newest first. Each batch is one set of uploads to GitHub.
 ## 0.4.0 (next upload)
 
 ### Latest additions
+- Music-quality speed: playing faster or slower while keeping the pitch (and changing the pitch on its own) now uses a high-quality stretcher built for music (Signalsmith Stretch, MIT licence) instead of Android's standard one, which was made for speech and smeared music. "Pitch follows speed" still plays like a sped-up record. Developer option to switch back: Settings → Sound and playback → Music-quality speed changes.
 - Speed pill: a Pitch slider now sits under the speed slider for everyone (not only in advanced mode), with a "Pitch follows speed" option. When pitch follows speed, the music is simply played faster or slower like a record, with no time-stretching, which is the clearest sound at speeds other than 1×.
 - Bug check fixes: tapping an empty part of the Queues page could press whatever was on the page underneath; now nothing gets through.
 - Swiping Now Playing down now tracks your finger exactly (the touch handling sat inside the moving layer, which made it lag behind).
