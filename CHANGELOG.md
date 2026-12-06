@@ -5,6 +5,7 @@ Newest first. Each batch is one set of uploads to GitHub.
 ## 0.4.0 (next upload)
 
 ### Latest additions
+- Restore also takes Musicolet backups: pick the Musicolet .zip in Settings → Backup and restore → Restore, check the preview, then import.
 - Languages: Settings → General → Language: English, Hebrew (עברית), Yiddish (ייִדיש), French and Spanish. Hebrew and Yiddish flip the whole layout right to left. Menus, headings, buttons, navigation, Home, Now Playing and the sleep timer are translated; some longer setting descriptions stay in English for now.
 - SD card: Settings → Library → SD card access. Give access to the memory card once; then tag editing, renaming, lyrics (.lrc) files, copying, moving and folder renames work on the card.
 - New sleep timer: choose "After a time" or "After songs" at the top, a big readout, slider with − and +, quick times, fade-out and let-the-last-song-finish switches, and the running timer with a Turn off button.
@@ -14,6 +15,7 @@ Newest first. Each batch is one set of uploads to GitHub.
 - Speed: a pill under the seek bar shows the speed; tap it to change. The speed window has a slider with − and +, a "For this file only" checkbox, and no preset boxes.
 - The shuffle / repeat / lyrics / queue row sits in a grey pill.
 - Now Playing ⋮: Speed removed (use the pill). Skip buttons, When I tap the artwork…, Home and Skip silence only appear in developer mode.
+- Now Playing ⋮: Share Now Playing picture removed. Save queue as playlist is now a developer option (Settings → Now Playing), off by default.
 - Album artists show the art of their most-played album; artists and albums use each song's own artwork, so pictures load more reliably.
 - Colourful placeholder art when a song has no artwork at all.
 - Dragging to reorder is smooth: the row follows your finger and the others slide out of the way.
@@ -98,5 +100,60 @@ Newest first. Each batch is one set of uploads to GitHub.
 - Undo bar for removing from the queue, hiding and deleting (delete goes to the bin first).
 - Artists show the art of their most-played album.
 
-## Earlier
-- Notification buttons and colours, Pixel Player navy theme, tabs as icons, Scan library settings, back up and restore, Shir Player lock screen, slide animations, Pixel-style Now Playing with swipe gestures, queue drag to reorder, predictive back, playing bars, vibration, Most played by week, month or year, play-count badges.
+## Earlier versions (also in the app: Settings → Help and info → What's new)
+
+### 0.3.1
+- Notification: choose the 3 buttons (including a loop button that steps shuffle → repeat all → repeat one), background to match the system, artwork, light or dark, and an optional close button
+- Pixel Player navy theme by default, and a contrast guard so text never disappears into its background
+- Library tabs as icons (on by default) with a logo, Search and Settings in the top row; long-press a tab icon to see its name; rounded panel behind the lists
+- Skip buttons in the player: off, on, or only for songs longer than a time you choose
+- Scan library settings: excluded folders, ignore short files, only scan when I ask
+- Back up and Restore buttons at the bottom of Settings
+- Shir Player lock screen: big artwork, clock, seek bar and controls; swipe up to unlock; a button to test it
+- Slide animations for screens, the player and the mini player
+- Song menus split: the Now Playing menu and the Library menu each show only what makes sense there
+- Pixel-style Now Playing: top bar, a bar of shuffle / repeat / favourite / skip / more, swipe down to close, swipe the artwork to change song, artwork shrinks on small screens
+- Drag songs in the queue to reorder them; predictive back gesture
+- Animated bars on the song that's playing; small vibrations on play, skip and long press (can be turned off)
+- Most played by week, month, year or all time, and a play-count badge on every song (can be turned off)
+- Play counts follow the 'A play counts after' setting exactly, and the weekly, monthly and yearly counts reset on time
+- Small screens: the player hides the bottom bar for bigger artwork; Shuffle and sort share one row on the Songs tab; compact Your Mix
+- Song cards (setting), queue rows with playing bars and play counts, Home colours follow the theme
+- Undo bar for removing from the queue, hiding and deleting (delete moves to the bin first)
+- Artists show the art of their most-played album
+
+### 0.3
+- Renamed Shir Player, by RoseStudios
+- Built-in equaliser: 3 to 31 bands, pre-amp, bass boost and left/right balance, identical on every phone (or use the phone's own)
+- Notification, lock screen and car buttons for favourite, rewind and fast-forward; share artwork with the system
+- Android Auto browsing: queues, favourites, recently played, playlists, albums, artists; Bluetooth play resumes your queue
+- Home-screen widgets: 4×1 and a resizable 4×2, light, dark or artwork colour
+- Play audio files from other apps; shortcuts for albums, artists, playlists and folders; long-press the app icon for quick actions
+- A–Z fast scroller, quick search in long lists, range select, add to or remove from several playlists at once
+- Folder options: rename, exclude, add to home screen; renames keep your play counts
+- Shuffle by album, artist or folder; shuffle only what's below the current song; pause after each song; fade on play/pause
+- Pause when muted, resume when unmuted, warning at zero volume; volume slider in the player
+- Tap the title or artist in the player to open its album or artist; swipe a queue row to remove it; drag off the seek bar to cancel
+- Day/night theme by time, album grid columns, recently added/played windows, previous week/month/year in Stats
+- Automatic daily/weekly backup, hide website clutter in tags, force rescan, back-button tab history, confirm before exit
+
+### 0.2
+- Swipe between Library tabs; every list remembers its own sort (artists by name, songs, albums or plays)
+- Settings rebuilt: category pages, search, and a full page for every multi-choice option
+- Tag editor for one or many songs, with artwork
+- Lyrics: embedded, .lrc files or saved in Shir Player; choose the source per song; synced highlighting
+- Select lyric lines to copy, share or A-B repeat; create and sync LRC by tapping along
+- Rename, copy and move files; preview a song without queuing it
+- Bookmarks/notes files: share, save, open (Musicolet .info compatible)
+- Queues: replace, merge or ask when a queue with the same name exists; reshuffle at the end; next/previous queue
+- Next/Previous as fast-forward/rewind for headphones and car; double/triple-click actions
+- ReplayGain: from tags or calculated on the phone, with pre-amp and clipping protection
+- Most played artists CSV, automatic CSV export at the end of each week/month/year, shareable summary
+- Blurred artwork background, artwork shape, recent sleep timers, simple/advanced repeat and speed
+- Backup and restore of everything in one .zip; M3U playlist import/export
+- Pixel colour theme by default; FFmpeg decoders for WMA, APE, ALAC, DSF and more
+
+### 0.1
+- Multiple queues, per-song resume position, configurable play-count threshold
+- PixelPlayer-style Home with Your Mix, stats, Smart Mix and transitions
+- Musicolet backup import
