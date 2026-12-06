@@ -110,10 +110,25 @@ fun LibraryScreen(vm: MainViewModel) {
     val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = vm.libraryPage.coerceIn(0, pages.lastIndex)) { pageCount }
     val chipRow = androidx.compose.foundation.lazy.rememberLazyListState()
     // keep chips, pager and the remembered page in step (tap a chip or swipe)
-    LaunchedEffect(vm.libraryPage) { if (vm.libraryPage in pages.indices && pager.currentPage != vm.libraryPage) pager.animateScrollToPage(vm.libraryPage) }
-    LaunchedEffect(pager.currentPage) {
-        if (vm.libraryPage != pager.currentPage) { vm.libraryPage = pager.currentPage; vm.selection.clear() }
-        chipRow.animateScrollToItem((pager.currentPage - 1).coerceAtLeast(0))
+    // Only the settled page is written back, so a chip tap's slide past the tabs in between
+    // never cancels itself and leaves the pager stuck half-way between two pages.
+    LaunchedEffect(vm.libraryPage) {
+        val t = vm.libraryPage
+        if (t in pages.indices && (pager.settledPage != t || pager.currentPageOffsetFraction != 0f)) pager.animateScrollToPage(t)
+    }
+    LaunchedEffect(pager.settledPage) {
+        if (vm.libraryPage != pager.settledPage) { vm.libraryPage = pager.settledPage; vm.selection.clear() }
+    }
+    LaunchedEffect(pager.currentPage) { chipRow.animateScrollToItem((pager.currentPage - 1).coerceAtLeast(0)) }
+    // Safety net: if anything ever stops the pager between pages, snap to the nearest one
+    LaunchedEffect(pager) {
+        androidx.compose.runtime.snapshotFlow { pager.isScrollInProgress }.collect { moving ->
+            if (!moving && kotlin.math.abs(pager.currentPageOffsetFraction) > 0.001f) {
+                kotlinx.coroutines.delay(60)
+                if (!pager.isScrollInProgress && kotlin.math.abs(pager.currentPageOffsetFraction) > 0.001f)
+                    runCatching { pager.animateScrollToPage(pager.currentPage) }
+            }
+        }
     }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         // Multi-select works on Songs, Albums and Artists (long-press a tile)
@@ -124,7 +139,7 @@ fun LibraryScreen(vm: MainViewModel) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             LazyRow(Modifier.weight(1f), state = chipRow, contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 itemsIndexed(pages) { i, p ->
-                    val sel = pager.currentPage == i
+                    val sel = pager.targetPage == i
                     if (settings.tabsAsIcons) {
                         val ctx = androidx.compose.ui.platform.LocalContext.current
                         Box(Modifier.size(38.dp).clip(CircleShape).background(if (sel) cs.primary else cs.surfaceContainerHigh)

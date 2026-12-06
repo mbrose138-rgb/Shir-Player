@@ -20,6 +20,7 @@ import app.luma.music.BuildConfig
 
 private val WHATS_NEW = listOf(
     "0.4" to listOf(
+        "Fixed Library tabs sometimes stopping half-way between two pages",
         "Queues page tidied: numbered queue rows, thinner song rows, clearer playing song, sweep animation",
         "Swipe from the first Library tab back to Home; smoother Home ↔ Library motion",
         "Much clearer sound when playing faster or slower: a music-quality speed and pitch engine",
