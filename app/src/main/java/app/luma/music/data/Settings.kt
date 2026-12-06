@@ -175,6 +175,8 @@ data class AppSettings(
     val eqCurveView: Boolean = true,
     /** Volume button steps: 15 = the phone's own; 30, 45 or 60 = finer steps. */
     val volumeSteps: Int = 15,
+    /** Speed changes that keep the pitch use the music-quality stretcher (off = Android's standard, made for speech). */
+    val hqSpeed: Boolean = true,
     /** Tapping the player artwork: 0 nothing, 1 play/pause, 2 show it full size, 3 change the artwork. */
     val artTapAction: Int = 1,
     /** Albums, artists, playlists, folders and genres pinned to Home: "KIND|id|title". */
