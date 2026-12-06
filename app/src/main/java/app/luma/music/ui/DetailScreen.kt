@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.luma.music.data.db.TrackRow
+import app.luma.music.playback.art
 import app.luma.music.playback.artUri
 import kotlinx.coroutines.flow.flowOf
 
@@ -59,12 +60,12 @@ fun DetailScreen(vm: MainViewModel, d: Screen.Detail) {
             plItems.mapNotNull { byKey[it.trackKey] }
         } else vm.tracksFor(d.kind, d.id, rows)
     }
-    val artistArt = remember(list) { if (d.kind == ListKind.ARTIST || d.kind == ListKind.ALBUM_ARTIST) (artistsOf(list).firstOrNull { it.name == d.title }?.art ?: list.firstNotNullOfOrNull { it.track.artUri() }) else null }
+    val artistArt = remember(list) { if (d.kind == ListKind.ARTIST || d.kind == ListKind.ALBUM_ARTIST) (artistsOf(list).firstOrNull { it.name == d.title }?.art ?: list.firstNotNullOfOrNull { it.track.art() }) else null }
     val missing = if (playlistId != null) plItems.size - list.size else 0
     val tracks = remember(list) { list.map { it.track } }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        if (vm.selection.isNotEmpty()) SelectionBar(vm, list)
+        if (vm.selection.isNotEmpty()) SelectionBar(vm, list, fileMoves = d.kind == ListKind.FOLDER)
         else Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
             Spacer(Modifier.weight(1f))
@@ -103,16 +104,15 @@ fun DetailScreen(vm: MainViewModel, d: Screen.Detail) {
             extraActions = { _, i ->
                 if (playlistId == null) emptyList() else listOf(
                     MenuAction("Remove from playlist", Icons.Rounded.RemoveCircleOutline) { vm.removeFromPlaylist(playlistId, plItems.getOrNull(i)?.ordinal ?: -1) },
-                    MenuAction("Move up", Icons.Rounded.ArrowUpward) { vm.movePlaylistItem(playlistId, i, i - 1) },
-                    MenuAction("Move down", Icons.Rounded.ArrowDownward) { vm.movePlaylistItem(playlistId, i, i + 1) },
                 )
             },
+            onReorder = if (playlistId != null) ({ from, to -> vm.movePlaylistItem(playlistId, from, to) }) else null,
             header = {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     when (d.kind) {
                         ListKind.ARTIST, ListKind.ALBUM_ARTIST -> InitialsAvatar(d.title, size = 64.dp, art = artistArt)
-                        else -> Artwork(list.firstOrNull()?.track?.artUri(), size = 64.dp, shape = MaterialTheme.shapes.medium,
+                        else -> Artwork(list.firstOrNull()?.track?.art(), size = 64.dp, shape = MaterialTheme.shapes.medium,
                             fallback = Icons.Rounded.Album)
                     }
                     Column(Modifier.padding(start = 12.dp)) {

@@ -24,7 +24,6 @@ val HOME_SECTIONS: List<Pair<String, String>> = listOf(
     "top_songs" to "Top songs",
     "top_artists" to "Top artists",
     "stats" to "Listening stats",
-    "transitions" to "Transitions",
     "widget" to "Widget",
 )
 fun homeSectionName(id: String) = HOME_SECTIONS.firstOrNull { it.first == id }?.second ?: id

@@ -180,7 +180,7 @@ private fun headsetLabel(a: HeadsetAction) = when (a) {
 
 /** All settings, grouped into pages. Shared by the pages and by settings search. */
 @Composable
-private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): List<SettingsPageDef> {
+private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, forceAll: Boolean = false): List<SettingsPageDef> {
     val u: ((AppSettings) -> AppSettings) -> Unit = { f -> vm.updateSettings(f) }
     val ctx = LocalContext.current
     val devices by vm.devices.collectAsStateWithLifecycle()
@@ -225,7 +225,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
             PAction("Default home app", "Open Android's setting to pick which app is the home screen") { Launcher.openHomeSettings(vm.getApplication<android.app.Application>()) },
             PAction("All apps", "The list of every app on the phone (also the grid button on Home)") { vm.open(Screen.Apps) },
             PAction("Edit Home", "Move sections up or down and hide the ones you don't want. Also: long-press any section title on Home") { vm.open(Screen.EditHome) },
-            PAction("Reset Home", "Back to the default order with every section shown") { u { it.copy(homeOrder = emptyList(), homeHidden = emptySet()) } },
+            PAction("Reset Home", "Back to the default order and the default sections") { u { it.copy(homeOrder = emptyList(), homeHidden = app.luma.music.data.AppSettings().homeHidden) } },
             PSwitch("Lock Home layout", "No long-press editing or pinning on Home", s.homeLayoutLocked) { v -> u { it.copy(homeLayoutLocked = v) } },
             PChoice("Items per shelf", listOf("6", "10", "15", "20"), listOf(6, 10, 15, 20).indexOf(s.shelfSize).coerceAtLeast(0)) { i -> u { it.copy(shelfSize = listOf(6, 10, 15, 20)[i]) } },
             PChoice("Album of the day comes from", listOf("Albums not played lately", "Albums with favourites", "Any album"), s.albumOfDaySource.coerceIn(0, 2)) { i -> u { it.copy(albumOfDaySource = i) } },
@@ -242,6 +242,10 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
             PSwitch("Song under the clock", "Shows what's playing beneath the time", s.clockShowSong) { v -> u { it.copy(clockShowSong = v) } },
             PSwitch("Battery next to the date", null, s.clockShowBattery) { v -> u { it.copy(clockShowBattery = v) } },
             PSwitch("Tap the clock to open alarms", null, s.clockTapOpensAlarm) { v -> u { it.copy(clockTapOpensAlarm = v) } },
+            PSwitch("Developer mode", if (s.developerMode) "Every setting is shown" else "Off: only the everyday settings are shown. Turn on to see all the extras", s.developerMode) { v -> u { it.copy(developerMode = v) } },
+            PChoice("When I tap the artwork", listOf("Do nothing", "Play / pause", "Show it full size", "Change the artwork"), s.artTapAction.coerceIn(0, 3),
+                listOf(null, null, null, "Opens the tag editor for the song")) { i -> u { it.copy(artTapAction = i) } },
+            PSwitch("Hold previous / next to rewind / fast-forward", "In the player. Off: holding does nothing", s.holdToSeek) { v -> u { it.copy(holdToSeek = v) } },
             PSwitch("Confirm before exiting", "Press Back twice to leave the app", s.confirmExit) { v -> u { it.copy(confirmExit = v) } },
             choice("Open the app on", s.startTab, { when (it) { StartTab.HOME -> "Home"; StartTab.PLAYING -> "Playing"; StartTab.LIBRARY -> "Library"; StartTab.LAST_USED -> "Last used tab" } }) { v -> u { it.copy(startTab = v) } },
             PHeader("Home"),
@@ -269,13 +273,13 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
         SettingsPageDef("playback", "Playback", "Buttons, speed, focus, headphones", Icons.Rounded.PlayCircle, listOf(
             choice("Tapping a song", s.tapAction, { when (it) { TapAction.PLAY_ALL_FROM_HERE -> "Play the list from that song"; TapAction.PLAY_ONLY_THIS -> "Play only that song"; TapAction.PLAY_NEXT -> "Play it next"; TapAction.ADD_TO_QUEUE -> "Add it to the queue" } }) { v -> u { it.copy(tapAction = v) } },
             msChoice("Previous button restarts the song after", s.previousRestartsAfterMs, listOf(0L, 2_000L, 3_000L, 5_000L, 10_000L)) { v -> u { it.copy(previousRestartsAfterMs = v) } },
-            choice("Next and previous buttons", s.nextPrevMode, { when (it) { NextPrevMode.SKIP -> "Skip songs"; NextPrevMode.SEEK_FROM_MEDIA_BUTTONS -> "Fast-forward/rewind from headphones and car"; NextPrevMode.SEEK_ALWAYS -> "Always fast-forward/rewind" } }) { v -> u { it.copy(nextPrevMode = v) } },
+            choice("Headphone and car next/previous buttons", s.nextPrevMode, { when (it) { NextPrevMode.SKIP -> "Skip songs"; NextPrevMode.SEEK_FROM_MEDIA_BUTTONS -> "Fast-forward/rewind from headphones and car"; NextPrevMode.SEEK_ALWAYS -> "Always fast-forward/rewind" } }) { v -> u { it.copy(nextPrevMode = v) } },
             msChoice("Fast-forward step", s.seekForwardMs, listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 300_000L)) { v -> u { it.copy(seekForwardMs = v) } },
             msChoice("Rewind step", s.seekBackMs, listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 300_000L)) { v -> u { it.copy(seekBackMs = v) } },
             choice("Skip buttons in player (rewind / forward)", s.ffRwButtons, { when (it) { FfRwButtons.NEVER -> "Off"; FfRwButtons.ALWAYS -> "On for all songs"; FfRwButtons.LONG_AUDIO_ONLY -> "Only for songs longer than the time below" } }) { v -> u { it.copy(ffRwButtons = v) } },
             PChoice("Only show for songs longer than", longOpts.map { "$it min" }, longOpts.indexOf(s.longAudioMinutes), enabled = s.ffRwButtons == FfRwButtons.LONG_AUDIO_ONLY) { i -> u { it.copy(longAudioMinutes = longOpts[i]) } },
             choice("Repeat button", s.repeatUi, { if (it == ControlsUi.SIMPLE) "Simple: tap to cycle" else "Advanced: tap for all options" }) { v -> u { it.copy(repeatUi = v) } },
-            choice("Speed control", s.speedUi, { if (it == ControlsUi.SIMPLE) "Simple: presets" else "Advanced: exact speed and pitch" }) { v -> u { it.copy(speedUi = v) } },
+            choice("Speed control", s.speedUi, { if (it == ControlsUi.SIMPLE) "Simple: slider with − and +" else "Advanced: exact speed and pitch" }) { v -> u { it.copy(speedUi = v) } },
             PSwitch("Skip silence", "For every song. To skip silence in one song only, use its Now Playing menu", s.skipSilence) { v -> u { it.copy(skipSilence = v) } },
             PSwitch("Fade on play and pause", "A short fade instead of an abrupt stop/start", s.fadeOnPlayPause) { v -> u { it.copy(fadeOnPlayPause = v) } },
             PSwitch("Pause after each song", "Handy for practice, language lessons or quizzes", s.pauseAfterEachSong) { v -> u { it.copy(pauseAfterEachSong = v) } },
@@ -365,7 +369,8 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
         )),
         SettingsPageDef("menu", "Song menu", "Choose which options appear", Icons.AutoMirrored.Rounded.MenuOpen,
             SONG_MENU_ITEMS.map { (id, label) ->
-                PSwitch(label, null, id !in s.hiddenSongMenuItems) { v -> u { it.copy(hiddenSongMenuItems = if (v) it.hiddenSongMenuItems - id else it.hiddenSongMenuItems + id) } }
+                if (id == "hide") PSwitch(label, "Off by default", s.showHideInMenu) { v -> u { it.copy(showHideInMenu = v) } }
+                else PSwitch(label, null, id !in s.hiddenSongMenuItems) { v -> u { it.copy(hiddenSongMenuItems = if (v) it.hiddenSongMenuItems - id else it.hiddenSongMenuItems + id) } }
             }),
         SettingsPageDef("playlists", "Playlists", "Import, export, duplicates", Icons.AutoMirrored.Rounded.PlaylistPlay, listOf(
             PSwitch("Skip songs already in the playlist", null, s.skipDuplicatesInPlaylists) { v -> u { it.copy(skipDuplicatesInPlaylists = v) } },
@@ -413,7 +418,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers): Li
             }
         }),
     )
-    return arrangeLikeMusicolet(raw)
+    return arrangeLikeMusicolet(raw, forceAll || s.developerMode)
 }
 
 /** Pages hidden from the main list (reached from inside other pages). */
@@ -424,108 +429,116 @@ private val HIDDEN_PAGES = setOf("menu")
  * Resume and play count, Headset/Bluetooth, Notification and widgets, Backup, Advanced. Options are
  * picked by title; anything not named lands at the end of Advanced, so no setting can go missing.
  */
-private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>): List<SettingsPageDef> {
+/**
+ * Lays the settings out in pages. [dev] = developer mode: everything. Otherwise only the everyday settings;
+ * the rest stay hidden (but Settings search still finds them).
+ */
+private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List<SettingsPageDef> {
     val all = raw.filter { it.id != "menu" && it.id != "help" }.flatMap { it.items }.filter { it !is PHeader }
     val byTitle = all.associateBy { it.title }
     val used = HashSet<String>()
     fun pick(vararg titles: String): List<Pref> = titles.mapNotNull { t -> byTitle[t]?.also { used += t } }
-    val ic = androidx.compose.material.icons.Icons.Rounded
-
     fun starts(prefix: String): List<Pref> = all.filter { it.title.startsWith(prefix) }.also { l -> l.forEach { used += it.title } }
+    // Developer-only: shown in developer mode, otherwise left out (and kept out of "More")
+    fun d(vararg titles: String): List<Pref> = if (dev) pick(*titles) else { titles.forEach { used += it }; emptyList() }
+    fun dStarts(prefix: String): List<Pref> = starts(prefix).let { if (dev) it else emptyList() }
+    fun dh(title: String): List<Pref> = if (dev) listOf(PHeader(title)) else emptyList()
+    val ic = androidx.compose.material.icons.Icons.Rounded
+    used += "Import from Musicolet"   // removed: use Back up / Restore
 
-    val general = SettingsPageDef("general", "General", "Start-up, back button, tapping songs", ic.Settings,
-        listOf<Pref>(PHeader("Opening and closing")) + pick("Open the app on", "Start playing when the app opens", "Stop when the app is swiped away",
-            "Back button returns to the previous tab", "Confirm before exiting") +
+    val general = SettingsPageDef("general", "General", "Developer mode, start-up, back button", ic.Settings,
+        pick("Developer mode") +
+        PHeader("Opening and closing") + pick("Open the app on", "Back button returns to the previous tab") +
+        d("Start playing when the app opens", "Stop when the app is swiped away", "Confirm before exiting") +
         PHeader("Lists") + pick("Tapping a song") +
         PHeader("Language") + PCustom("Language") {
             Text("Shir Player is in English only for now.", Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         })
 
-    val homeLauncher = SettingsPageDef("home", "Home & launcher", "Home sections, launcher, clock, night mode", ic.Home,
-        listOf<Pref>(PHeader("Launcher")) + pick("Use as launcher", "Default home app", "All apps", "Hide status and navigation bars on Home") +
-        PHeader("Clock") + pick("Song under the clock", "Battery next to the date", "Tap the clock to open alarms") +
-        PHeader("Home sections") + pick("Edit Home", "Reset Home", "Lock Home layout") + pick(*HOME_SECTIONS.map { "Show ${it.second}" }.toTypedArray()) +
-        PHeader("Section options") + pick("Items per shelf", "Album of the day comes from", "Forgotten favourites: not played for") +
-        PHeader("Smart behaviour") + pick("Pick-up mode", "Night Home", "Night Home starts", "Night Home ends", "Battery saver Home", "Battery saver starts at", "Start-up playlist"))
+    val homeLauncher = SettingsPageDef("home", "Home", "Home sections" + if (dev) ", launcher, clock, night mode" else "", ic.Home,
+        listOf<Pref>(PHeader("Home sections")) + pick("Edit Home", "Reset Home") + pick(*HOME_SECTIONS.map { "Show ${it.second}" }.toTypedArray()) + d("Lock Home layout") +
+        dh("Launcher") + d("Use as launcher", "Default home app", "All apps", "Hide status and navigation bars on Home") +
+        dh("Clock") + d("Song under the clock", "Battery next to the date", "Tap the clock to open alarms") +
+        dh("Section options") + d("Items per shelf", "Album of the day comes from", "Forgotten favourites: not played for") +
+        dh("Smart behaviour") + d("Pick-up mode", "Night Home", "Night Home starts", "Night Home ends", "Battery saver Home", "Battery saver starts at", "Start-up playlist"))
 
-    val interfacePage = SettingsPageDef("interface", "Interface", "Theme, colours, lists, tabs, menus", ic.Palette,
-        listOf<Pref>(PHeader("Look")) + pick("Theme", "Colour theme", "Now Playing background", "Blur strength", "Background dimming",
-            "Colour the player from artwork", "Progress bar", "Artwork shape in player", "Player buttons bar", "Swipe down to close the player", "Swipe the artwork to change song", "Vibrate on play, skip and long press", "Keep screen on in player", "Volume slider in player") +
-        PHeader("Lists") + pick("Show artwork in lists", "Song cards", "Show play counts in song lists", "Compact lists", "Album grid columns") +
-        PHeader("Tabs and Home") + pick("Screen animations", "Shir Player lock screen", "Large lock screen buttons", "Test the Shir Player lock screen", "Show tabs as icons", "Library tabs") +
-        PHeader("Options and menus") + PNav("Song menu", "Choose which options appear in menus", "menu"))
+    val look = SettingsPageDef("interface", "Look", "Theme, colours, lists, tabs", ic.Palette,
+        listOf<Pref>(PHeader("Theme")) + pick("Theme", "Colour theme", "Now Playing background", "Colour the player from artwork") +
+        d("Blur strength", "Background dimming", "Progress bar", "Artwork shape in player") +
+        PHeader("Lists") + pick("Song cards", "Show play counts in song lists") + d("Show artwork in lists", "Compact lists", "Album grid columns") +
+        PHeader("Tabs") + pick("Show tabs as icons", "Library tabs", "Screen animations") +
+        (if (dev) listOf(PHeader("Menus"), PNav("Song menu", "Choose which options appear in menus", "menu")) else emptyList()))
 
-    val playback = SettingsPageDef("playback", "Playback", "Buttons, speed, shuffle, fades, sleep", ic.PlayCircle,
-        listOf<Pref>(PHeader("Buttons")) + pick("Previous button restarts the song after", "Next and previous buttons", "Fast-forward step", "Rewind step",
-            "Skip buttons in player (rewind / forward)", "Only show for songs longer than", "Repeat button") +
-        PHeader("Speed and pitch") + pick("Speed control") +
-        PHeader("Between songs") + pick("Pause after each song", "Fade on play and pause", "Fade between songs", "Fade length", "Fade curve", "Skip silence") +
-        PHeader("Shuffle") + pick("Shuffle by", "Shuffle only songs below the current one") +
-        PHeader("Sleep timer") + pick("Fade out at the end", "Let the last song finish"))
+    val nowPlaying = SettingsPageDef("nowplaying", "Now Playing", "Artwork tap, gestures, skip buttons, lock screen", ic.PlayCircle,
+        listOf<Pref>(PHeader("Artwork and gestures")) + pick("When I tap the artwork", "Swipe down to close the player", "Swipe the artwork to change song",
+            "Vibrate on play, skip and long press") +
+        PHeader("Skip buttons") + pick("Skip buttons in player (rewind / forward)", "Only show for songs longer than") +
+        d("Hold previous / next to rewind / fast-forward", "Player buttons bar", "Keep screen on in player", "Volume slider in player") +
+        PHeader("Lock screen") + pick("Shir Player lock screen", "Large lock screen buttons", "Test the Shir Player lock screen"))
 
-    val audio = SettingsPageDef("audio", "Audio", "Equaliser, volume, ReplayGain", ic.Equalizer,
-        pick("Equaliser", "Separate equaliser for each device", "Remembered devices") +
-        PHeader("Volume") + pick("Pause when the volume is muted", "Resume when unmuted", "Warn instead of playing at zero volume") +
-        PHeader("Audio focus") + pick("Pause for other apps' audio") +
-        PHeader("ReplayGain") + pick("ReplayGain", "Pre-amp", "Prevent clipping"))
+    val playback = SettingsPageDef("playback", "Playback", "Speed, fades, sleep timer" + if (dev) ", buttons, shuffle" else "", ic.PlayCircle,
+        listOf<Pref>(PHeader("Speed")) + pick("Speed control") +
+        PHeader("Between songs") + pick("Fade between songs") + d("Fade length", "Fade curve", "Fade on play and pause", "Pause after each song", "Skip silence") +
+        PHeader("Sleep timer") + pick("Fade out at the end", "Let the last song finish") +
+        dh("Buttons") + d("Previous button restarts the song after", "Headphone and car next/previous buttons", "Fast-forward step", "Rewind step", "Repeat button") +
+        dh("Shuffle") + d("Shuffle by", "Shuffle only songs below the current one"))
 
-    val scan = SettingsPageDef("scan", "Scan library", "Excluded folders, short songs, when to scan", ic.Refresh,
-        listOf<Pref>(PHeader("When to scan")) + pick("Only scan when I ask") + starts("Rescan music now") + starts("Scanning") + pick("Force full rescan") +
-        PHeader("What to include") + pick("Ignore files shorter than", "Include non-music audio", "Skip folders with .nomedia", "Folder artwork") +
-        PHeader("Folders") + pick("Excluded folders"))
+    val audio = SettingsPageDef("audio", "Audio", "Equaliser" + if (dev) ", volume, ReplayGain" else "", ic.Equalizer,
+        pick("Equaliser") + d("Separate equaliser for each device", "Remembered devices") +
+        PHeader("Other apps") + pick("Pause for other apps' audio") +
+        dh("Volume") + d("Pause when the volume is muted", "Resume when unmuted", "Warn instead of playing at zero volume") +
+        dh("ReplayGain") + d("ReplayGain", "Pre-amp", "Prevent clipping"))
 
-    val library = SettingsPageDef("library", "Song library and tags", "Scanning, folders, tags, lyrics", ic.LibraryMusic,
-        listOf<Pref>(PHeader("Hidden")) + pick("Hidden songs") +
-        PHeader("Tags and names") + pick("Artist separators", "Group albums by album artist", "Ignore \"The\", \"A\", \"An\" when sorting",
-            "Use file name as title", "Hide website clutter in tags") +
-        PHeader("Recent lists") + pick("Most played covers", "\"Recently added\" covers", "\"Recently played\" covers") +
-        PHeader("Lyrics") + pick("Text size", "Follow the song"))
-
-    val queues = SettingsPageDef("queues", "Queues", "Multiple queues, duplicates", Icons.AutoMirrored.Rounded.QueueMusic,
-        pick("A new queue for each folder, album, artist or playlist", "When a queue with that name already exists", "Queues to keep",
-            "Continue other queues from where they left off", "Reshuffle a queue when it ends", "Allow the same song twice in a queue"))
-
-    val resume = SettingsPageDef("resume", "Resume and play count", "Song positions, what counts as a play", ic.History,
-        listOf<Pref>(PHeader("Resume position")) + pick("Remember position in each song", "Only for songs longer than", "Resume without asking",
-            "Save position every", "Forget position this close to the end", "Audiobook mode") +
-        PHeader("Play count") + pick("A play counts after", "Share of the song", "Listening time"))
-
-    val headset = SettingsPageDef("headset", "Headset, Bluetooth and speakers", "Button clicks, plugging in", ic.Headphones,
-        listOf<Pref>(PHeader("Earphone buttons")) + pick("Double click", "Triple click", "Time between clicks") +
-        PHeader("Connecting and disconnecting") + pick("Pause when disconnected", "Resume when Bluetooth connects", "Resume when aux connects",
-            "Resume only if paused by the disconnection") +
+    val headset = SettingsPageDef("headset", "Headphones and Bluetooth", "Plugging in, a playlist for each device", ic.Headphones,
+        listOf<Pref>(PHeader("Connecting and disconnecting")) + pick("Pause when disconnected", "Resume when Bluetooth connects", "Resume when aux connects") +
+            d("Resume only if paused by the disconnection") +
         PHeader("Playlist for each device") + starts("Play when ").ifEmpty { listOf<Pref>(PCustom("Play when (none yet)") {
             Text("Connect your Bluetooth headphones or speaker once; it then appears here so you can give it a playlist.",
                 Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }) })
+        }) } +
+        dh("Earphone buttons") + d("Double click", "Triple click", "Time between clicks"))
 
-    val notif = SettingsPageDef("notification", "Notification and widgets", "Notification buttons, widget look", ic.Notifications,
-        listOf<Pref>(PHeader("Notification")) + pick("Notification button 1", "Notification button 2", "Notification button 3", "Notification background", "Close button", "Share artwork with the system") +
-        PHeader("HomeScreen widgets") + pick("Widget theme", "Widget background", "Show artwork in widgets", "Widget help") +
-        PHeader("Lock screen") + PCustom("Lock screen") {
-            Text("Shir Player uses the standard system lock-screen controls, with the buttons you chose above.",
-                Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        })
+    val library = SettingsPageDef("library", "Library", "Scanning, excluded folders, artwork" + if (dev) ", tags" else "", ic.LibraryMusic,
+        listOf<Pref>(PHeader("Scanning")) + starts("Rescan music now") + starts("Scanning") + pick("Only scan when I ask", "Excluded folders", "Folder artwork") +
+        d("Ignore files shorter than", "Include non-music audio", "Skip folders with .nomedia", "Hidden songs") +
+        dh("Tags and names") + d("Artist separators", "Group albums by album artist", "Ignore \"The\", \"A\", \"An\" when sorting", "Use file name as title", "Hide website clutter in tags") +
+        dh("Recent lists") + d("Most played covers", "\"Recently added\" covers", "\"Recently played\" covers") +
+        dh("Maintenance") + d("Force full rescan", "All files access") + dStarts("Calculat"))
 
-    val backup = SettingsPageDef("backup", "Backup and restore", "Backup, import, statistics export", ic.Backup,
+    val queuesResume = SettingsPageDef("resume", "Queues, resume and play counts", "Song positions, audiobooks, what counts as a play", ic.History,
+        listOf<Pref>(PHeader("Resume")) + pick("Remember position in each song", "Audiobook mode") +
+        d("Only for songs longer than", "Resume without asking", "Save position every", "Forget position this close to the end") +
+        PHeader("Play count") + pick("A play counts after") + d("Share of the song", "Listening time") +
+        dh("Queues") + d("A new queue for each folder, album, artist or playlist", "When a queue with that name already exists", "Queues to keep",
+            "Continue other queues from where they left off", "Reshuffle a queue when it ends", "Allow the same song twice in a queue"))
+
+    val notif = SettingsPageDef("notification", "Notification and widgets", "Notification buttons" + if (dev) ", widget look" else "", ic.Notifications,
+        listOf<Pref>(PHeader("Notification")) + pick("Notification button 1", "Notification button 2", "Notification button 3") +
+        d("Notification background", "Close button", "Share artwork with the system") +
+        dh("Home screen widgets") + d("Widget theme", "Widget background", "Show artwork in widgets", "Widget help"))
+
+    val lyrics = SettingsPageDef("lyricspage", "Lyrics", "Text size, scrolling", ic.Lyrics, pick("Text size", "Follow the song"))
+
+    val backup = SettingsPageDef("backup", "Backup and restore", "Back up, restore, automatic backup", ic.Backup,
         pick("Back up now", "Restore from a backup") +
         PHeader("Automatic backup") + pick("Back up automatically", "Automatic backup folder") +
-        PHeader("Musicolet") + pick("Import from Musicolet") +
-        PHeader("Statistics") + pick("Export most played songs (CSV)", "Export most played artists (CSV)", "Export CSV automatically",
+        dh("Statistics") + d("Export most played songs (CSV)", "Export most played artists (CSV)", "Export CSV automatically",
             "Change export folder", "Clear listening history", "Reset all play counts") +
-        PHeader("Playlists") + pick("Import a playlist (.m3u)", "Export a playlist (.m3u8)", "Skip songs already in the playlist"))
+        dh("Playlists") + d("Import a playlist (.m3u)", "Export a playlist (.m3u8)", "Skip songs already in the playlist"))
 
-    // Advanced: rarely-used and maintenance options. Anything not placed above also lands here, so nothing is lost.
-    val advancedItems = listOf<Pref>(PHeader("Maintenance")) + pick("Force full rescan", "All files access") +
-        starts("Calculat")
     val leftovers = all.filter { it.title !in used }
-    val advanced = SettingsPageDef("advanced", "Advanced", "Maintenance and rarely used options", ic.Tune,
-        if (leftovers.isEmpty()) advancedItems else advancedItems + PHeader("More") + leftovers)
-
     val menu = raw.first { it.id == "menu" }
     val help = raw.first { it.id == "help" }
-    return listOf(general, homeLauncher, interfacePage, playback, audio, scan, library, queues, resume, headset, notif, backup, advanced, menu, help)
+    return buildList {
+        add(general); add(homeLauncher); add(look); add(nowPlaying); add(playback); add(audio); add(headset); add(library)
+        add(queuesResume); add(notif); add(lyrics); add(backup)
+        if (dev) {
+            if (leftovers.isNotEmpty()) add(SettingsPageDef("advanced", "Advanced", "Everything else", ic.Tune, leftovers))
+            add(menu)
+        }
+        add(help)
+    }
 }
 
 // ------------------------------------------------------------------ screens
@@ -536,6 +549,8 @@ fun SettingsScreen(vm: MainViewModel) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val launch = rememberLaunchers(vm)
     val pages = buildPages(vm, s, launch)
+    // Search finds every setting, including developer ones
+    val allPages = buildPages(vm, s, launch, forceAll = true)
     var query by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -565,7 +580,7 @@ fun SettingsScreen(vm: MainViewModel) {
             }
         } else {
             val q = query.trim().lowercase()
-            val hits = pages.flatMap { p -> p.items.filter { it !is PHeader && it.title.lowercase().contains(q) }.map { p to it } }
+            val hits = allPages.flatMap { p -> p.items.filter { it !is PHeader && it.title.lowercase().contains(q) }.map { p to it } }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
                 if (hits.isEmpty()) item { Text("No settings match \"$query\"", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(hits.size) { i ->
@@ -582,7 +597,8 @@ fun SettingsScreen(vm: MainViewModel) {
 fun SettingsPageScreen(vm: MainViewModel, id: String) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val launch = rememberLaunchers(vm)
-    val page = buildPages(vm, s, launch).firstOrNull { it.id == id }
+    // Normal pages follow developer mode; a page opened from search (e.g. Song menu) is found either way
+    val page = buildPages(vm, s, launch).firstOrNull { it.id == id } ?: buildPages(vm, s, launch, forceAll = true).firstOrNull { it.id == id }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
@@ -715,11 +731,22 @@ private fun ArtistSeparators(current: String, set: (String) -> Unit) {
 
 @Composable
 private fun TabsPage(vm: MainViewModel, s: AppSettings) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
-        items(LIBRARY_PAGES) { tab ->
-            PrefRow(vm, PSwitch(tab, null, tab !in s.hiddenLibraryTabs) { v ->
-                vm.updateSettings { it.copy(hiddenLibraryTabs = if (v) it.hiddenLibraryTabs - tab else it.hiddenLibraryTabs + tab) }; vm.libraryPage = 0
-            })
+    val order = s.libraryTabsOrdered()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) {
+        item { Text("Hold the grip on the right and slide to change the order. Switch off to hide a tab.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        itemsIndexed(order, key = { _, t -> t }) { i, tab ->
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Switch(tab !in s.hiddenLibraryTabs, { v ->
+                    vm.updateSettings { it.copy(hiddenLibraryTabs = if (v) it.hiddenLibraryTabs - tab else it.hiddenLibraryTabs + tab) }; vm.libraryPage = 0
+                })
+                Text(tab, Modifier.weight(1f).padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
+                DragHandle(listState, i, order.lastIndex, { from, to ->
+                    vm.updateSettings { st -> val l = st.libraryTabsOrdered().toMutableList(); if (from in l.indices && to in l.indices) { val x = l.removeAt(from); l.add(to, x) }; st.copy(libraryTabOrder = l) }
+                    vm.libraryPage = 0
+                })
+            }
         }
     }
 }

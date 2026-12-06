@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.luma.music.data.db.PlayEventEntity
+import app.luma.music.playback.art
 import app.luma.music.playback.artUri
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -121,7 +122,7 @@ fun StatsScreen(vm: MainViewModel) {
                 Row(Modifier.fillMaxWidth().clickable { vm.play("Top songs", ranked.take(200).map { it.first.track }, i) }.padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("${i + 1}", Modifier.width(28.dp), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                    Artwork(r.track.artUri(), size = 40.dp)
+                    Artwork(r.track.art(), size = 40.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                         Text(r.track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                         Text(r.track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)

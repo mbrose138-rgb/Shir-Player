@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.luma.music.data.db.TrackEntity
 import app.luma.music.data.db.TrackRow
+import app.luma.music.playback.art
 import app.luma.music.playback.artUri
 
 /** Bottom padding so the last rows clear the floating mini player + nav bar. */
@@ -81,6 +82,8 @@ fun TrackList(
     header: LazyListScope.() -> Unit = {},
     /** The Songs tab turns this off because Search is already in the top bar. */
     quickSearch: Boolean = true,
+    /** Playlists: show a drag handle on each row to move songs. */
+    onReorder: ((from: Int, to: Int) -> Unit)? = null,
 ) {
     val now by vm.nowBrief.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -114,6 +117,7 @@ fun TrackList(
                     plays = playsFor(r),
                     moving = now.isPlaying,
                     selectionMode = selecting,
+                    trailing = if (onReorder != null && query.isBlank() && !selecting) ({ DragHandle(state, i, shown.lastIndex, onReorder) }) else null,
                     onClick = {
                         if (selecting) { if (sel) vm.selection.remove(r.track.key) else { vm.selection.add(r.track.key); anchor = i } }
                         else when (vm.settings.value.tapAction) {
@@ -138,7 +142,7 @@ fun TrackList(
 
     menuFor?.let { (r, i) ->
         ActionSheet(
-            r.track.title, r.track.artist, r.track.artUri(),
+            r.track.title, r.track.artist, r.track.art(),
             songActions(vm, listOf(r.track), r.favourite == true, context, { pickFor = listOf(r.track) }, extraActions(r, i),
                 onSelect = { vm.selection.add(r.track.key); anchor = i }),
         ) { menuFor = null }
@@ -194,7 +198,7 @@ fun FastScroller(state: LazyListState, count: Int, label: (Int) -> String, modif
 
 /** Replaces the screen header while songs are selected. */
 @Composable
-fun SelectionBar(vm: MainViewModel, visible: List<TrackRow>) {
+fun SelectionBar(vm: MainViewModel, visible: List<TrackRow>, fileMoves: Boolean = false) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var more by remember { mutableStateOf(false) }
@@ -218,8 +222,8 @@ fun SelectionBar(vm: MainViewModel, visible: List<TrackRow>) {
         IconButton(onClick = { vm.play("Selection", tracks, 0); vm.selection.clear() }) { Icon(Icons.Rounded.PlayArrow, "Play") }
         IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, "More") }
     }
-    if (more) ActionSheet("${tracks.size} songs", "Selected", tracks.firstOrNull()?.artUri(),
-        songActions(vm, tracks, chosen.all { it.favourite == true }, context, { pick = true }) +
+    if (more) ActionSheet("${tracks.size} songs", "Selected", tracks.firstOrNull()?.art(),
+        songActions(vm, tracks, chosen.all { it.favourite == true }, context, { pick = true }, fileMoves = fileMoves) +
             MenuAction("Play in new queue", Icons.AutoMirrored.Rounded.QueueMusic) { vm.engine.playInNewQueue("Selection", tracks) } +
             MenuAction("Deselect all", Icons.Rounded.Deselect) { vm.selection.clear() },
     ) { more = false }

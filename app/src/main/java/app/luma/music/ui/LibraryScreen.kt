@@ -78,6 +78,7 @@ import app.luma.music.data.ArtistSort
 import app.luma.music.data.GroupSort
 import app.luma.music.data.SongSort
 import app.luma.music.data.db.TrackRow
+import app.luma.music.playback.art
 import app.luma.music.playback.artUri
 
 fun tabIcon(p: String): ImageVector = when (p) {
@@ -87,6 +88,11 @@ fun tabIcon(p: String): ImageVector = when (p) {
 }
 
 val LIBRARY_PAGES = listOf("Songs", "Albums", "Artists", "Album artists", "Genres", "Folders", "Playlists")
+/** All library tabs in the user's order (Settings → Library tabs). */
+fun app.luma.music.data.AppSettings.libraryTabsOrdered(): List<String> =
+    libraryTabOrder.filter { it in LIBRARY_PAGES } + LIBRARY_PAGES.filter { it !in libraryTabOrder }
+/** The tabs actually shown. */
+fun app.luma.music.data.AppSettings.libraryPagesShown(): List<String> = libraryTabsOrdered().filter { it !in hiddenLibraryTabs }.ifEmpty { listOf("Songs") }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -94,7 +100,7 @@ fun LibraryScreen(vm: MainViewModel) {
     val rows by vm.library.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
-    val pages = remember(settings.hiddenLibraryTabs) { LIBRARY_PAGES.filter { it !in settings.hiddenLibraryTabs }.ifEmpty { listOf("Songs") } }
+    val pages = remember(settings.hiddenLibraryTabs, settings.libraryTabOrder) { settings.libraryPagesShown() }
     val pageCount by androidx.compose.runtime.rememberUpdatedState(pages.size) // stays right when tabs are hidden/shown
     val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = vm.libraryPage.coerceIn(0, pages.lastIndex)) { pageCount }
     val chipRow = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -108,9 +114,9 @@ fun LibraryScreen(vm: MainViewModel) {
         // Multi-select works on Songs, Albums and Artists (long-press a tile)
         LaunchedEffect(vm.selection.isEmpty()) { if (vm.selection.isEmpty()) vm.selectedGroups.clear() }
         if (vm.selection.isNotEmpty()) SelectionBar(vm, rows)
+        if (vm.selection.isEmpty()) TopNavBar(vm)
         if (vm.scanning) PixelProgressBar(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircleIconButton(Icons.Rounded.MoreVert, "Settings") { vm.open(Screen.Settings) }
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             LazyRow(Modifier.weight(1f), state = chipRow, contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 itemsIndexed(pages) { i, p ->
                     val sel = pager.currentPage == i
@@ -127,7 +133,6 @@ fun LibraryScreen(vm: MainViewModel) {
                     )
                 }
             }
-            CircleIconButton(Icons.Rounded.Search, "Search") { vm.open(Screen.Search) }
         }
         androidx.compose.foundation.pager.HorizontalPager(pager,
             Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 8.dp)
@@ -400,7 +405,7 @@ private fun GroupPage(vm: MainViewModel, rows: List<TrackRow>, kind: ListKind, n
         items(shownGroups, key = { it.first }) { (name, l, _) ->
             Row(Modifier.fillMaxWidth().clickable { vm.open(Screen.Detail(kind, name, name.ifEmpty { "Unknown" })) }
                 .padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (kind == ListKind.ALBUM_ARTIST) InitialsAvatar(name.ifEmpty { "?" }, size = 46.dp) else Artwork(l.first().track.artUri(), size = 46.dp)
+                if (kind == ListKind.ALBUM_ARTIST) InitialsAvatar(name.ifEmpty { "?" }, size = 46.dp) else Artwork(l.first().track.art(), size = 46.dp)
                 Column(Modifier.padding(start = 10.dp)) {
                     Text(name.ifEmpty { "Unknown" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${l.size} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

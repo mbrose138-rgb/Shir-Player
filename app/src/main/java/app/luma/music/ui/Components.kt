@@ -80,6 +80,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import app.luma.music.data.db.PlaylistEntity
 import app.luma.music.data.db.TrackEntity
 import app.luma.music.data.db.TrackRow
+import app.luma.music.playback.art
 import app.luma.music.playback.artUri
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -154,6 +157,8 @@ fun TrackRowItem(
     plays: Int = row.playsTotal ?: 0,
     /** False while paused: the bars stand still. */
     moving: Boolean = true,
+    /** Shown before the ⋮ button, e.g. a drag handle in playlists. */
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMenu: () -> Unit,
@@ -176,7 +181,7 @@ fun TrackRowItem(
         leading?.invoke()
         val style = LocalListStyle.current
         if (style.showArt) Box {
-            Artwork(row.track.artUri(), size = if (style.compact) 36.dp else 46.dp)
+            Artwork(row.track.art(), size = if (style.compact) 36.dp else 46.dp)
             if (selected) Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary,
                 modifier = Modifier.align(Alignment.BottomEnd).size(18.dp).background(cs.surface, CircleShape))
         }
@@ -189,6 +194,7 @@ fun TrackRowItem(
         if (playing && !selectionMode) PlayingBars(cs.primary, Modifier.padding(end = 4.dp), moving)
         if (style.showPlays && plays > 0) Text("$plays", Modifier.padding(end = 2.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(cs.surfaceVariant).padding(horizontal = 7.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+        trailing?.invoke()
         if (!selectionMode) IconButton(onClick = onMenu, modifier = Modifier.size(40.dp)) {
             Icon(Icons.Rounded.MoreVert, "More", tint = cs.onSurfaceVariant)
         } else Spacer(Modifier.width(10.dp))
@@ -232,10 +238,9 @@ data class MenuAction(val label: String, val icon: ImageVector, val id: String =
 /** Song menu items that can be hidden in Settings → Song menu (id to label). */
 val SONG_MENU_ITEMS = listOf(
     "play_next" to "Play next", "add_queue" to "Add to queue", "add_playlist" to "Add to playlist", "favourite" to "Favourite",
-    "select" to "Select", "preview" to "Preview", "bookmarks" to "Bookmarks and notes", "lyrics" to "Lyrics", "edit_tags" to "Edit tags",
+    "select" to "Select", "preview" to "Preview", "bookmarks" to "Bookmarks and notes", "edit_tags" to "Edit tags",
     "go_album" to "Go to album", "go_artist" to "Go to artist", "go_folder" to "Go to folder", "share" to "Share",
-    "ringtone" to "Set as ringtone", "shortcut" to "Create shortcut", "rename" to "Rename file", "copy" to "Copy to…", "move" to "Move to…",
-    "info" to "Song info", "reset_count" to "Reset play count", "clear_history" to "Clear playback history", "hide" to "Hide from library", "delete" to "Delete file",
+    "rename" to "Rename file", "info" to "Song info", "hide" to "Hide from library", "delete" to "Delete file",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -264,8 +269,8 @@ fun ActionSheet(title: String, subtitle: String, art: Any?, actions: List<MenuAc
     }
 }
 
-private val NOW_PLAYING_HIDDEN = setOf("play_next", "preview", "rename")
-private val LIBRARY_HIDDEN = setOf("select", "go_album", "go_folder", "rename")
+private val NOW_PLAYING_HIDDEN = setOf("play_next", "preview", "rename", "add_queue", "select")
+private val LIBRARY_HIDDEN = setOf("select", "go_album", "go_folder", "rename", "bookmarks", "go_artist")
 
 /** Per-song options in Musicolet's order. Items the user hid in Settings → Song menu are left out. */
 fun songActions(
@@ -278,6 +283,8 @@ fun songActions(
     onSelect: (() -> Unit)? = null,
     /** Menu opened from the Now Playing tab: no play next / preview / rename. Library menus: no select / go to album / go to folder / rename. */
     nowPlaying: Boolean = false,
+    /** Copy to / Move to: only when songs are selected inside a folder (Folders tab). */
+    fileMoves: Boolean = false,
 ): List<MenuAction> {
     val keys = tracks.map { it.key }
     val one = tracks.singleOrNull()
@@ -295,7 +302,6 @@ fun songActions(
         if (one != null) {
             add(MenuAction("Preview", Icons.Rounded.Hearing, "preview") { vm.engine.startPreview(one) })
             add(MenuAction("Bookmarks and notes", Icons.Rounded.BookmarkBorder, "bookmarks") { vm.bookmarksFor = one })
-            add(MenuAction("Lyrics", Icons.Rounded.Lyrics, "lyrics") { vm.open(Screen.LyricsEditor(one.key)) })
         }
         add(MenuAction(if (one != null) "Edit tags" else "Edit tags of ${tracks.size} songs", Icons.Rounded.EditNote, "edit_tags") { vm.editTags(keys) })
         if (one != null) {
@@ -318,16 +324,15 @@ fun songActions(
             context.startActivity(Intent.createChooser(i, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         })
         if (one != null) {
-            add(MenuAction("Set as ringtone", Icons.Rounded.NotificationsActive, "ringtone") { vm.setRingtone(one) })
-            add(MenuAction("Create shortcut", Icons.Rounded.AddToHomeScreen, "shortcut") { vm.createShortcut(one) })
             add(MenuAction("Rename file", Icons.Rounded.DriveFileRenameOutline, "rename") { vm.renaming = one })
         }
-        add(MenuAction("Copy to…", Icons.Rounded.ContentCopy, "copy") { vm.copyOrMove(tracks, move = false) })
-        add(MenuAction("Move to…", Icons.Rounded.DriveFileMove, "move") { vm.copyOrMove(tracks, move = true) })
+        if (fileMoves) {
+            add(MenuAction("Copy to…", Icons.Rounded.ContentCopy, "copy") { vm.copyOrMove(tracks, move = false) })
+            add(MenuAction("Move to…", Icons.Rounded.DriveFileMove, "move") { vm.copyOrMove(tracks, move = true) })
+        }
+        // Reset play count and Clear playback history now live in Song info
         if (one != null) add(MenuAction("Song info", Icons.Rounded.Info, "info") { vm.infoFor = vm.library.value.firstOrNull { it.track.key == one.key } })
-        add(MenuAction("Reset play count", Icons.Rounded.RestartAlt, "reset_count") { vm.resetCounts(keys) })
-        add(MenuAction("Clear playback history", Icons.Rounded.History, "clear_history") { vm.clearHistoryFor(keys) })
-        add(MenuAction("Hide from library", Icons.Rounded.VisibilityOff, "hide") { vm.hide(keys) })
+        if (vm.settings.value.showHideInMenu) add(MenuAction("Hide from library", Icons.Rounded.VisibilityOff, "hide") { vm.hide(keys) })
         add(MenuAction(if (one != null) "Delete file" else "Delete ${tracks.size} files", Icons.Rounded.Delete, "delete") { vm.confirmDelete = tracks })
     }.filter { it.id.isEmpty() || (it.id !in hidden && it.id !in (if (nowPlaying) NOW_PLAYING_HIDDEN else LIBRARY_HIDDEN)) }
 }
@@ -454,6 +459,7 @@ object FolderArt {
 
     fun find(model: Any?): java.io.File? {
         if (!enabled) return null
+        if (model is app.luma.music.playback.SongArt) return folderImage(model.folder)
         val id = model?.toString()?.takeIf { it.startsWith("content://media/external/audio/albumart/") }?.substringAfterLast('/')?.toLongOrNull() ?: return null
         found[id]?.let { return it as? java.io.File }
         val dir = folders[id]?.let { java.io.File(it) }
@@ -465,5 +471,49 @@ object FolderArt {
         } catch (_: Exception) { null }
         found[id] = file ?: false
         return file
+    }
+
+    private val byFolder = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private fun folderImage(folder: String): java.io.File? {
+        byFolder[folder]?.let { return it as? java.io.File }
+        val file = try {
+            java.io.File(folder).listFiles()?.firstOrNull { f ->
+                val n = f.name.lowercase(); n.substringBeforeLast('.') in names && n.substringAfterLast('.', "") in setOf("jpg", "jpeg", "png", "webp")
+            }
+        } catch (_: Exception) { null }
+        byFolder[folder] = file ?: false
+        return file
+    }
+}
+
+
+/**
+ * Google-style drag handle (the six-dot/two-line grip on the right of a row). Hold it and slide up or down
+ * to move the row; each half row moved swaps one place. Used for Home sections, the queue, playlists and tabs.
+ */
+@Composable
+fun DragHandle(listState: androidx.compose.foundation.lazy.LazyListState, index: Int, lastIndex: Int, onMove: (from: Int, to: Int) -> Unit,
+               modifier: Modifier = Modifier) {
+    val idx by androidx.compose.runtime.rememberUpdatedState(index)
+    val last by androidx.compose.runtime.rememberUpdatedState(lastIndex)
+    val move by androidx.compose.runtime.rememberUpdatedState(onMove)
+    val view = androidx.compose.ui.platform.LocalView.current
+    val cs = MaterialTheme.colorScheme
+    var dragging by remember { mutableStateOf(false) }
+    Box(modifier.size(44.dp).clip(CircleShape).background(if (dragging) cs.secondaryContainer else Color.Transparent)
+        .pointerInput(Unit) {
+            var acc = 0f
+            var cur = 0
+            androidx.compose.foundation.gestures.detectDragGestures(
+                onDragStart = { acc = 0f; cur = idx; dragging = true; view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
+                onDragEnd = { dragging = false }, onDragCancel = { dragging = false },
+            ) { change, d ->
+                change.consume(); acc += d.y
+                val h = listState.layoutInfo.visibleItemsInfo.map { it.size }.average().toFloat().takeIf { it > 0f } ?: 140f
+                if (acc > h / 2 && cur < last) { move(cur, cur + 1); cur++; acc -= h; view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+                else if (acc < -h / 2 && cur > 0) { move(cur, cur - 1); cur--; acc += h; view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+            }
+        }, contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.DragHandle, "Hold and slide to move", tint = if (dragging) cs.onSecondaryContainer else cs.onSurfaceVariant)
     }
 }

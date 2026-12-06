@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -32,6 +34,10 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -150,7 +156,7 @@ fun LumaRoot(vm: MainViewModel) {
     LaunchedEffect(vm.message) { vm.message?.let { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show(); vm.message = null } }
 
     val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
-        if (r.resultCode == Activity.RESULT_OK) { vm.afterTrashRequest(); vm.rescan() }
+        if (r.resultCode == Activity.RESULT_OK) { vm.afterTrashRequest(); vm.rescan(show = false) }
     }
     LaunchedEffect(vm.deleteRequest) { vm.deleteRequest?.let { deleteLauncher.launch(IntentSenderRequest.Builder(it).build()); vm.deleteRequest = null } }
 
@@ -208,7 +214,6 @@ fun LumaRoot(vm: MainViewModel) {
                 exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(300)) { it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
             ) { MiniPlayer(vm) }
             vm.undo?.let { u -> UndoBar(u) { vm.undo = null } }
-            if (!onPlayer) NavBar(vm)
         }
     }
     }
@@ -233,22 +238,50 @@ fun LumaRoot(vm: MainViewModel) {
     }
 
     vm.bookmarksFor?.let { t -> TrackBookmarksSheet(vm, t) { vm.bookmarksFor = null } }
+    if (vm.showScanSheet) ScanSheet(vm) { vm.showScanSheet = false }
     vm.infoFor?.let { r ->
         val t = r.track
+        val cs = MaterialTheme.colorScheme
+        // Tap the artist, album, genre or folder to go there
+        fun go(kind: ListKind, id: String, title: String) { vm.infoFor = null; vm.playerOpen = false; vm.open(Screen.Detail(kind, id, title)) }
+        val firstArtist = MainViewModel.splitArtists(t.artist).firstOrNull().orEmpty()
+        val rowsInfo: List<Triple<String, String, (() -> Unit)?>> = listOf(
+            Triple("Artist", t.artist, if (firstArtist.isNotBlank()) ({ go(ListKind.ARTIST, firstArtist, firstArtist) }) else null),
+            Triple("Album", t.album, if (t.album.isNotBlank()) ({ go(ListKind.ALBUM, MainViewModel.albumKey(t), t.album) }) else null),
+            Triple("Album artist", t.albumArtist, if (t.albumArtist.isNotBlank()) ({ go(ListKind.ALBUM_ARTIST, t.albumArtist, t.albumArtist) }) else null),
+            Triple("Genre", t.genre, if (t.genre.isNotBlank()) ({ go(ListKind.GENRE, t.genre, t.genre) }) else null),
+            Triple("Composer", t.composer, null),
+            Triple("Year", t.year.takeIf { it > 0 }?.toString() ?: "", null),
+            Triple("Track", listOf(t.discNo.takeIf { it > 0 }?.let { "Disc $it" }, t.trackNo.takeIf { it > 0 }?.toString()).filterNotNull().joinToString(" · "), null),
+            Triple("Duration", formatTime(t.durationMs), null),
+            Triple("Format", t.mimeType, null),
+            Triple("Size", "%.1f MB".format(t.sizeBytes / 1_048_576f), null),
+            Triple("Plays", "${r.playsTotal ?: 0} (week ${r.playsWeek ?: 0}, month ${r.playsMonth ?: 0}, year ${r.playsYear ?: 0})", null),
+            Triple("Last played", r.lastPlayedAt?.takeIf { it > 0 }?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) } ?: "Never", null),
+            Triple("Saved position", r.lastPositionMs?.takeIf { it > 0 }?.let { formatTime(it) } ?: "None", null),
+            Triple("Folder", t.folder, ({ go(ListKind.FOLDER, t.folder, t.folder.substringAfterLast('/')) })),
+            Triple("Path", t.path, null),
+        ).filter { it.second.isNotBlank() }
         AlertDialog(onDismissRequest = { vm.infoFor = null }, title = { Text(t.title) }, text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                items(listOf(
-                    "Artist" to t.artist, "Album" to t.album, "Album artist" to t.albumArtist, "Genre" to t.genre, "Composer" to t.composer,
-                    "Year" to (t.year.takeIf { it > 0 }?.toString() ?: ""), "Track" to listOf(t.discNo.takeIf { it > 0 }?.let { "Disc $it" }, t.trackNo.takeIf { it > 0 }?.toString()).filterNotNull().joinToString(" · "),
-                    "Duration" to formatTime(t.durationMs), "Format" to t.mimeType, "Size" to "%.1f MB".format(t.sizeBytes / 1_048_576f),
-                    "Plays" to "${r.playsTotal ?: 0} (week ${r.playsWeek ?: 0}, month ${r.playsMonth ?: 0}, year ${r.playsYear ?: 0})",
-                    "Last played" to (r.lastPlayedAt?.takeIf { it > 0 }?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) } ?: "Never"),
-                    "Saved position" to (r.lastPositionMs?.takeIf { it > 0 }?.let { formatTime(it) } ?: "None"),
-                    "Path" to t.path,
-                ).filter { it.second.isNotBlank() }) { (k, v) ->
-                    Column(Modifier.padding(vertical = 4.dp)) {
-                        Text(k, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(v, style = MaterialTheme.typography.bodyMedium)
+            LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                items(rowsInfo) { (k, v, open) ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).then(if (open != null) Modifier.clickable { open() } else Modifier)
+                        .padding(vertical = 5.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(k, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                            Text(v, style = MaterialTheme.typography.bodyMedium, color = if (open != null) cs.primary else cs.onSurface)
+                        }
+                        if (open != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Go to $k", tint = cs.primary)
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.FilledTonalButton({ vm.resetCounts(listOf(t.key)); vm.infoFor = null }, Modifier.weight(1f)) {
+                            Text("Reset play count", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        }
+                        androidx.compose.material3.FilledTonalButton({ vm.clearHistoryFor(listOf(t.key)); vm.infoFor = null }, Modifier.weight(1f)) {
+                            Text("Clear history", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }
@@ -272,6 +305,87 @@ private fun UndoBar(u: UndoItem, dismiss: () -> Unit) {
             Text(u.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
             TextButton({ dismiss(); u.run() }) { Text("Undo", color = cs.inversePrimary) }
         }
+    }
+}
+
+/** "Scanning library": how far the scan has got, plus what to leave out. Closing it lets the scan carry on. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScanSheet(vm: MainViewModel, onDismiss: () -> Unit) {
+    val st by vm.settings.collectAsStateWithLifecycle()
+    val cs = MaterialTheme.colorScheme
+    val (done, total) = vm.scanProgress
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+            Text(if (vm.scanning) "Scanning library" else "Library scan finished", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(14.dp))
+            if (vm.scanning) {
+                PixelProgressBar(Modifier.fillMaxWidth(), if (total > 0) ({ done / total.toFloat() }) else null)
+                Text(if (total > 0) "$done of $total files" else "Looking for music…", Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            } else {
+                PixelProgressBar(Modifier.fillMaxWidth(), { 1f })
+                Text(vm.lastScan?.let { "${it.found} songs · ${it.added} new · ${it.removed} gone" } ?: "Done", Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            }
+            Text("You can close this; the scan keeps going.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            Spacer(Modifier.height(18.dp))
+            Text("Leave out", style = MaterialTheme.typography.titleSmall, color = cs.primary)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onDismiss(); vm.open(Screen.SettingsPage("excluded")) }.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Excluded folders", style = MaterialTheme.typography.bodyLarge)
+                    Text(if (st.excludedFolders.isEmpty()) "None" else "${st.excludedFolders.size} folders", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
+            }
+            Text("Songs shorter than", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge)
+            val secs = listOf(0, 10, 30, 60, 120)
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                secs.forEach { v ->
+                    androidx.compose.material3.FilterChip(st.minScanDurationSec == v, { vm.updateSettings { it.copy(minScanDurationSec = v) } },
+                        label = { Text(if (v == 0) "Off" else if (v < 60) "${v}s" else "${v / 60}m") }, modifier = Modifier.weight(1f))
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Skip folders with .nomedia", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                androidx.compose.material3.Switch(st.skipNomedia, { v -> vm.updateSettings { it.copy(skipNomedia = v) } })
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Include voice notes, podcasts and ringtones", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                androidx.compose.material3.Switch(st.includeNonMusicAudio, { v -> vm.updateSettings { it.copy(includeNonMusicAudio = v) } })
+            }
+            if (!vm.scanning) TextButton({ vm.rescan() }, Modifier.align(Alignment.End).padding(top = 8.dp)) { Text("Scan again") }
+        }
+    }
+}
+
+/** Thin bar at the top of Home and the Library: Settings and Search on the left, Home / Playing / Library on the right. */
+@Composable
+fun TopNavBar(vm: MainViewModel) {
+    val cs = MaterialTheme.colorScheme
+    val st by vm.settings.collectAsStateWithLifecycle()
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp).height(44.dp).clip(CircleShape)
+        .background(cs.surfaceContainer).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        BarIcon(Icons.Rounded.Settings, "Settings", false) { vm.open(Screen.Settings) }
+        BarIcon(Icons.Rounded.Search, "Search", false) { vm.open(Screen.Search) }
+        if (st.useAsLauncher) BarIcon(Icons.Rounded.Apps, "All apps", false) { vm.open(Screen.Apps) }
+        Spacer(Modifier.weight(1f))
+        BarIcon(Icons.Rounded.Home, "Home", vm.tab == Tab.HOME) { vm.selectTab(Tab.HOME) }
+        BarIcon(Icons.Rounded.Album, "Playing", false) { vm.selectTab(Tab.PLAYING) }
+        BarIcon(Icons.Rounded.LibraryMusic, "Library", vm.tab == Tab.LIBRARY) { vm.selectTab(Tab.LIBRARY) }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun BarIcon(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    Box(Modifier.size(36.dp).clip(CircleShape).background(if (on) cs.primary else androidx.compose.ui.graphics.Color.Transparent)
+        .combinedClickable(onClick = onClick, onLongClick = { android.widget.Toast.makeText(ctx, label, android.widget.Toast.LENGTH_SHORT).show() }),
+        contentAlignment = Alignment.Center) {
+        Icon(icon, label, Modifier.size(20.dp), tint = if (on) cs.onPrimary else cs.onSurfaceVariant)
     }
 }
 

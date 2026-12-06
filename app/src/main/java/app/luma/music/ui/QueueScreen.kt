@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.luma.music.data.db.QueueEntity
 import app.luma.music.data.db.TrackRow
+import app.luma.music.playback.art
 import app.luma.music.playback.artUri
 
 @Composable
@@ -145,7 +146,7 @@ fun QueuesView(vm: MainViewModel) {
                     if (playing) PlayingBars(cs.primary, Modifier.width(18.dp), s.isPlaying)
                     else Text("${i + 1}", Modifier.width(18.dp), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                     Spacer(Modifier.width(8.dp))
-                    Artwork(r?.track?.artUri(), size = 40.dp)
+                    Artwork(r?.track?.art(), size = 40.dp)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(r?.track?.title ?: "Missing file", maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyLarge, color = if (playing) cs.primary else cs.onSurface)
@@ -156,16 +157,7 @@ fun QueuesView(vm: MainViewModel) {
                     val qPlays = r?.playsTotal ?: 0
                     if (LocalListStyle.current.showPlays && qPlays > 0) Text("$qPlays", Modifier.padding(end = 2.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(cs.surfaceVariant).padding(horizontal = 7.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
-                    Icon(Icons.Rounded.DragHandle, "Drag to reorder", tint = cs.onSurfaceVariant, modifier = Modifier.size(36.dp).padding(6.dp)
-                        .pointerInput(Unit) {
-                            var acc = 0f
-                            detectDragGestures(onDragStart = { acc = 0f }, onDragEnd = { acc = 0f }, onDragCancel = { acc = 0f }) { change, drag ->
-                                change.consume(); acc += drag.y
-                                val h = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == idx }?.size?.toFloat() ?: 120f
-                                if (acc > h / 2 && idx < qItems.lastIndex) { vm.engine.moveInQueue(idx, idx + 1); acc -= h }
-                                else if (acc < -h / 2 && idx > 0) { vm.engine.moveInQueue(idx, idx - 1); acc += h }
-                            }
-                        })
+                    DragHandle(listState, idx, qItems.lastIndex, { from, to -> vm.engine.moveInQueue(from, to) })
                     androidx.compose.material3.IconButton({ songMenu = i }, Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreVert, "More", tint = cs.onSurfaceVariant) }
                 }
                 }
@@ -192,7 +184,7 @@ fun QueuesView(vm: MainViewModel) {
         val r = qItems.getOrNull(i)
         val t = r?.track
         if (t == null) { songMenu = null; return@let }
-        ActionSheet(t.title, t.artist, t.artUri(), listOf(
+        ActionSheet(t.title, t.artist, t.art(), listOf(
             MenuAction("Move up", Icons.Rounded.ArrowUpward) { vm.engine.moveInQueue(i, i - 1) },
             MenuAction("Move down", Icons.Rounded.ArrowDownward) { vm.engine.moveInQueue(i, i + 1) },
             MenuAction("Remove from queue", Icons.Rounded.RemoveCircleOutline) { vm.removeFromQueueUndoable(i) },

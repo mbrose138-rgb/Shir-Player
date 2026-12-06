@@ -106,6 +106,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // A device with its own playlist (Settings → Headset) starts that playlist when it connects
         engine.onDeviceConnected = { name -> settings.value.devicePlaylists[name]?.let { playPlaylist(it) } }
+        // Older versions saved "every section on": hide Pinned, Recently added and Never played once, like a new install
+        viewModelScope.launch {
+            val s0 = c.settings.flow.first()
+            if (!s0.homeDefaultsApplied) updateSettings { it.copy(homeHidden = it.homeHidden + setOf("pinned", "recent", "never"), homeDefaultsApplied = true) }
+        }
         // Folder artwork lookup: which folder each album lives in
         viewModelScope.launch { library.collect { rows -> FolderArt.folders = rows.associate { it.track.albumId to it.track.folder } } }
         viewModelScope.launch { settings.collect { FolderArt.enabled = it.folderArtwork } }
@@ -237,12 +242,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(f: (AppSettings) -> AppSettings) = viewModelScope.launch { c.settings.update(f) }
 
-    fun rescan(force: Boolean = false) = viewModelScope.launch {
-        scanning = true
-        if (force) c.scanner.forceRefresh()
-        // Read settings fresh: at launch the cached StateFlow may still hold defaults (excluded folders etc.)
-        try { lastScan = c.scanner.scan(c.settings.flow.first()) } catch (e: SecurityException) { message = "Storage permission needed to scan music" }
-        scanning = false
+    /** Files looked at / total during a scan, for the scanning page. */
+    var scanProgress by mutableStateOf(0 to 0)
+    /** The "Scanning library" page is open. */
+    var showScanSheet by mutableStateOf(false)
+
+    /**
+     * Scans the library. Pressing Scan again while a scan is running doesn't restart it: it just reopens the
+     * scanning page showing how far it has got. [show] = false for the quiet scan when the app opens.
+     */
+    fun rescan(force: Boolean = false, show: Boolean = true) {
+        if (show) showScanSheet = true
+        if (scanning) return
+        viewModelScope.launch {
+            scanning = true; scanProgress = 0 to 0
+            if (force) c.scanner.forceRefresh()
+            // Read settings fresh: at launch the cached StateFlow may still hold defaults (excluded folders etc.)
+            try { lastScan = c.scanner.scan(c.settings.flow.first()) { done, total -> scanProgress = done to total } }
+            catch (e: SecurityException) { message = "Storage permission needed to scan music" }
+            scanning = false
+        }
     }
 
     // ---------- list resolution ----------

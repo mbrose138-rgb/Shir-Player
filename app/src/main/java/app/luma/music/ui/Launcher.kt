@@ -273,28 +273,29 @@ fun EditHomeScreen(vm: MainViewModel) {
     val st by vm.settings.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     val order = st.homeSectionOrder()
-    fun move(i: Int, d: Int) {
-        val j = i + d; if (j !in order.indices) return
-        val l = order.toMutableList(); val x = l.removeAt(i); l.add(j, x)
-        vm.updateSettings { it.copy(homeOrder = l) }
+    // Reads the newest saved order each time, so several quick moves in one drag add up correctly
+    fun moveTo(from: Int, to: Int) = vm.updateSettings { s ->
+        val l = s.homeSectionOrder().toMutableList()
+        if (from in l.indices && to in l.indices) { val x = l.removeAt(from); l.add(to, x) }
+        s.copy(homeOrder = l)
     }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Done") { vm.back() }
             Text("Edit Home", Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleLarge)
-            androidx.compose.material3.TextButton({ vm.updateSettings { it.copy(homeOrder = emptyList(), homeHidden = emptySet()) } }) { Text("Reset") }
+            androidx.compose.material3.TextButton({ vm.updateSettings { it.copy(homeOrder = emptyList(), homeHidden = app.luma.music.data.AppSettings().homeHidden) } }) { Text("Reset") }
         }
-        Text("Move sections up or down; switch off to hide", Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+        Text("Hold the grip on the right and slide to move a section. Switch off to hide it.", Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 120.dp)) {
             itemsIndexed(order, key = { _, id -> id }) { i: Int, id: String ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.IconButton({ move(i, -1) }, enabled = i > 0) { Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, "Move up") }
-                    androidx.compose.material3.IconButton({ move(i, 1) }, enabled = i < order.lastIndex) { Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, "Move down") }
-                    Text(homeSectionName(id), Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.bodyLarge)
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Switch(id !in st.homeHidden, { on ->
                         vm.updateSettings { it.copy(homeHidden = if (on) it.homeHidden - id else it.homeHidden + id) }
                     })
+                    Text(homeSectionName(id), Modifier.weight(1f).padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
+                    DragHandle(listState, i, order.lastIndex, { from, to -> moveTo(from, to) })
                 }
             }
         }

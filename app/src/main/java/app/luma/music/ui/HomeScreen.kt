@@ -91,6 +91,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.luma.music.data.FadeCurve
 import app.luma.music.data.db.PlayEventEntity
 import app.luma.music.data.db.TrackRow
+import app.luma.music.playback.art
 import app.luma.music.playback.artUri
 import java.time.DayOfWeek
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -175,7 +176,7 @@ fun HomeScreen(vm: MainViewModel) {
 
     fun albumMenu(a: AlbumInfo) = HomeMenu(a.name, a.artist, a.art, { vm.tracksFor(ListKind.ALBUM, a.key, rows).map { it.track } },
         { vm.open(Screen.Detail(ListKind.ALBUM, a.key, a.name)) }, Pin(ListKind.ALBUM, a.key, a.name))
-    fun songsMenu(title: String, list: List<TrackRow>, i: Int) = HomeMenu(list[i].track.title, list[i].track.artist, list[i].track.artUri(),
+    fun songsMenu(title: String, list: List<TrackRow>, i: Int) = HomeMenu(list[i].track.title, list[i].track.artist, list[i].track.art(),
         { listOf(list[i].track) }, null, null)
 
     val order = homeSt.homeSectionOrder().filter { it !in homeSt.homeHidden }.let { o ->
@@ -183,20 +184,8 @@ fun HomeScreen(vm: MainViewModel) {
     }
 
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 144.dp)) {
-        item(key = "top") {
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircleIconButton(Icons.Rounded.MoreVert, "Settings", size = 40.dp) { vm.open(Screen.Settings) }
-                Spacer(Modifier.width(8.dp))
-                if (homeSt.useAsLauncher) LauncherClock(vm, Modifier.weight(1f))
-                else {
-                    val h = java.time.LocalTime.now().hour
-                    Text(when (h) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; in 18..22 -> "Good evening"; else -> "Up late?" },
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                }
-                if (homeSt.useAsLauncher) { CircleIconButton(Icons.Rounded.Apps, "All apps", size = 40.dp) { vm.open(Screen.Apps) }; Spacer(Modifier.width(6.dp)) }
-                CircleIconButton(Icons.Rounded.Search, "Search", size = 40.dp) { vm.open(Screen.Search) }
-            }
-        }
+        item(key = "top") { TopNavBar(vm) }
+        if (homeSt.useAsLauncher) item(key = "clock") { LauncherClock(vm, Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp)) }
         if (homeSt.useAsLauncher) item(key = "searchpill") {
             Surface(onClick = { vm.open(Screen.Search) }, shape = CircleShape, color = cs.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp).height(44.dp)) {
@@ -258,15 +247,14 @@ fun HomeScreen(vm: MainViewModel) {
                         Surface(onClick = { vm.switchQueue(q.id); vm.playerOpen = true }, shape = RoundedCornerShape(22.dp), color = cs.surfaceContainer,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Artwork(r?.track?.artUri(), size = 52.dp, shape = RoundedCornerShape(14.dp))
+                                Artwork(r?.track?.art(), size = 52.dp, shape = RoundedCornerShape(14.dp))
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     Text(r?.track?.title ?: q.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(listOf(q.name, if (q.currentPositionMs > 0) "from ${formatTime(q.currentPositionMs)}" else "song ${q.currentIndex + 1}").joinToString(" · "),
                                         style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     val dur = r?.track?.durationMs ?: 0L
-                                    if (dur > 0 && q.currentPositionMs > 0) androidx.compose.material3.LinearProgressIndicator(
-                                        progress = { (q.currentPositionMs.toFloat() / dur).coerceIn(0f, 1f) },
-                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(4.dp).clip(CircleShape))
+                                    if (dur > 0 && q.currentPositionMs > 0) PixelProgressBar(Modifier.fillMaxWidth().padding(top = 4.dp),
+                                        { (q.currentPositionMs.toFloat() / dur).coerceIn(0f, 1f) })
                                 }
                                 Icon(Icons.Rounded.PlayArrow, "Continue", tint = cs.primary, modifier = Modifier.size(30.dp))
                             }
@@ -278,7 +266,7 @@ fun HomeScreen(vm: MainViewModel) {
                 item(key = "h_$id") { HomeHeader("Library", onLongClick = editHome) { vm.selectTab(Tab.LIBRARY) } }
                 item(key = id) {
                     val c = hd.counts
-                    val pages = LIBRARY_PAGES.filter { it !in homeSt.hiddenLibraryTabs }
+                    val pages = homeSt.libraryPagesShown()
                     fun goTab(name: String) { val i = pages.indexOf(name); if (i >= 0) vm.libraryPage = i; vm.selectTab(Tab.LIBRARY) }
                     Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
@@ -398,8 +386,7 @@ fun HomeScreen(vm: MainViewModel) {
                             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                 Row { Text(u.album.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                                     Text("${u.played} of ${u.album.count}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant) }
-                                androidx.compose.material3.LinearProgressIndicator(progress = { u.played.toFloat() / u.album.count },
-                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(4.dp).clip(CircleShape))
+                                PixelProgressBar(Modifier.fillMaxWidth().padding(top = 4.dp), { u.played.toFloat() / u.album.count })
                             }
                         }
                     }
@@ -425,7 +412,7 @@ fun HomeScreen(vm: MainViewModel) {
                 itemsIndexed(top, key = { _, p -> "ts_" + p.first.track.key }) { i, (r, n) ->
                     Row(Modifier.fillMaxWidth().clickable { vm.play("Top songs", top.map { it.first.track }, i) }.padding(horizontal = 14.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Artwork(r.track.artUri(), size = 34.dp)
+                        Artwork(r.track.art(), size = 34.dp)
                         Text(r.track.title, Modifier.weight(1f).padding(horizontal = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                         Text("$n", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
@@ -489,7 +476,6 @@ fun HomeScreen(vm: MainViewModel) {
                     }
                 }
             }
-            "transitions" -> if (homeSt.showHomeTransitions) item(key = id) { TransitionsCard(vm) }
             "widget" -> if (homeSt.useAsLauncher) {
                 item(key = "h_$id") { HomeHeader("Widget", onLongClick = editHome) }
                 item(key = id) { WidgetSlot(vm) }
@@ -526,7 +512,7 @@ private fun LazyListScope.songShelf(id: String, title: String, sub: String?, lis
     item(key = id) {
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(list, key = { _, r -> r.track.key }) { i, r ->
-                ShelfTile(r.track.artUri(), r.track.title, r.track.artist, w, onLongClick = { onLong(list, i) }) { vm.play(title, list.map { it.track }, i) }
+                ShelfTile(r.track.art(), r.track.title, r.track.artist, w, onLongClick = { onLong(list, i) }) { vm.play(title, list.map { it.track }, i) }
             }
         }
     }
@@ -790,11 +776,11 @@ private fun Collage(items: List<TrackRow>, onPlay: (Int) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().height(if (short) 140.dp else 250.dp).padding(horizontal = 12.dp).padding(top = if (short) 8.dp else 18.dp)) {
         val w = maxWidth
         val small = if (short) 48.dp else 66.dp; val pillW = if (short) w * 0.36f else w * 0.52f
-        Box(Modifier.offset(0.dp, 0.dp).clip(CircleShape).clickable { onPlay(0) }) { Artwork(items[0].track.artUri(), size = small, shape = CircleShape) }
+        Box(Modifier.offset(0.dp, 0.dp).clip(CircleShape).clickable { onPlay(0) }) { Artwork(items[0].track.art(), size = small, shape = CircleShape) }
         Box(Modifier.offset(w * 0.24f, 4.dp).rotate(-32f).clip(RoundedCornerShape(pillW / 2)).clickable { onPlay(1) }) {
-            Artwork(items[1].track.artUri(), size = pillW, shape = RoundedCornerShape(pillW / 2), aspect = 0.7f)
+            Artwork(items[1].track.art(), size = pillW, shape = RoundedCornerShape(pillW / 2), aspect = 0.7f)
         }
-        Box(Modifier.offset(w - small, if (short) 70.dp else 118.dp).clip(CircleShape).clickable { onPlay(2) }) { Artwork(items[2].track.artUri(), size = small, shape = CircleShape) }
+        Box(Modifier.offset(w - small, if (short) 70.dp else 118.dp).clip(CircleShape).clickable { onPlay(2) }) { Artwork(items[2].track.art(), size = small, shape = CircleShape) }
     }
 }
 
