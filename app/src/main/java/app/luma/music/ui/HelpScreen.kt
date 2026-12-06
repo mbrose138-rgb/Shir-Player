@@ -19,8 +19,35 @@ import androidx.compose.ui.unit.dp
 import app.luma.music.BuildConfig
 
 private val WHATS_NEW = listOf(
+    "0.4" to listOf(
+        "Now Playing redesigned in Google's style: close arrow, 'Playing from', ⋮; bigger artwork; heart beside the title; big pill play button",
+        "−10 / +10 skip buttons beside the controls: hold one to set the jump with a slider or turn them off",
+        "One quiet row in a grey pill: shuffle, repeat, lyrics, queue. Swipe down anywhere to close the player",
+        "Tap the artwork to play/pause; long-press it to choose what a tap does (nothing, play/pause, full size, change artwork)",
+        "Speed pill under the seek bar; speed dialog with a slider, − and +, and a 'For this file only' checkbox",
+        "Thin bar at the top (Settings, Search; Home, Playing, Library) replaces the bottom bar",
+        "Launcher mode: Shir Player can be the phone's home screen, with clock, all apps, search for apps, widget slot, Night Home, Pick-up mode, Battery saver Home and a start-up playlist",
+        "Home sections you can switch on or off and drag into order: Continue listening, Library tiles, Pinned, Moods, Album of the day, Recently added, On this day, Forgotten favourites, Never played, Finish these albums, Folders, Top songs, Top artists, stats",
+        "Pin albums, artists, playlists, folders and genres to Home; long-press Home tiles for Play, Shuffle, Add to queue, Open",
+        "Smooth drag to reorder with a Google-style grip: queue, playlists, Home sections, Library tabs and the song menu",
+        "Song menu: one list in Settings to switch options on or off and drag them into order; Copy/Move only when selecting inside a folder; Hide from library off by default",
+        "Song info: tap the artist, album, album artist, genre or folder to go there; Reset play count and Clear history buttons",
+        "Each song now shows its own artwork everywhere (fixes the mini player showing the wrong picture); cover.jpg / folder.jpg used when a song has none; colourful placeholder art when there's nothing at all",
+        "Artists and album artists show the art of their most-played album",
+        "Multi-select on Albums and Artists; Undo bar for queue removal, hiding and deleting (delete goes to the bin first)",
+        "Scanning page shows how far a scan has got, with 'leave out' options; scanning again doesn't restart it; .nomedia folders skipped",
+        "Audiobook mode, a playlist for each Bluetooth device, large lock-screen buttons, folder artwork",
+        "Developer mode (Settings → General): everyday settings by default, everything else when it's on; search always finds every setting",
+        "Much faster: release build, lists no longer redraw while music plays, Library tabs and Home worked out in the background, quick screen animations",
+        "Song cards, play-count badges, playing bars in the queue, compact Your Mix on small screens, Home colours follow the theme",
+        "Languages: English, Hebrew, Yiddish, French and Spanish (Settings → General → Language); Hebrew and Yiddish read right to left",
+        "SD card support: allow access once (Settings → Library → SD card access) to edit tags, rename, move and save lyrics on the memory card",
+        "New sleep timer: after a time or after a number of songs, with a big readout, slider and quick times",
+        "Google's newest loading circle; Quick Settings tile to play or pause; 'Your year in music' with top songs, artists and months",
+        "Developer name is now RoseStudios",
+    ),
     "0.3" to listOf(
-        "Renamed Shir Player, by Binny Rose",
+        "Renamed Shir Player, by RoseStudios",
         "Built-in equaliser: 3 to 31 bands, pre-amp, bass boost and left/right balance, identical on every phone (or use the phone's own)",
         "Notification, lock screen and car buttons for favourite, rewind and fast-forward; share artwork with the system",
         "Android Auto browsing: queues, favourites, recently played, playlists, albums, artists; Bluetooth play resumes your queue",
@@ -66,7 +93,7 @@ fun HelpScreen(vm: MainViewModel) {
         }
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = ListBottomPadding) {
             item { Text("Shir Player ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge) }
-            item { Text("Developed by Binny Rose", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { Text("Developed by RoseStudios", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             item { Section("Our commitment") }
             item {
                 Text("Shir Player plays the music that's on this phone. It has no internet permission, so nothing about your music or listening " +

@@ -26,7 +26,7 @@ val HOME_SECTIONS: List<Pair<String, String>> = listOf(
     "stats" to "Listening stats",
     "widget" to "Widget",
 )
-fun homeSectionName(id: String) = HOME_SECTIONS.firstOrNull { it.first == id }?.second ?: id
+fun homeSectionName(id: String) = tr(HOME_SECTIONS.firstOrNull { it.first == id }?.second ?: id)
 
 /** Saved order plus any sections added in later versions, at the end. */
 fun AppSettings.homeSectionOrder(): List<String> {

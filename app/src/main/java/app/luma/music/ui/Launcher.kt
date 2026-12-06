@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -282,20 +283,22 @@ fun EditHomeScreen(vm: MainViewModel) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Done") { vm.back() }
-            Text("Edit Home", Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleLarge)
-            androidx.compose.material3.TextButton({ vm.updateSettings { it.copy(homeOrder = emptyList(), homeHidden = app.luma.music.data.AppSettings().homeHidden) } }) { Text("Reset") }
+            Text(tr("Edit Home"), Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleLarge)
+            androidx.compose.material3.TextButton({ vm.updateSettings { it.copy(homeOrder = emptyList(), homeHidden = app.luma.music.data.AppSettings().homeHidden) } }) { Text(tr("Reset")) }
         }
         Text("Hold the grip on the right and slide to move a section. Switch off to hide it.", Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val reorder = rememberReorderState()
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 120.dp)) {
             itemsIndexed(order, key = { _, id -> id }) { i: Int, id: String ->
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.reorderItem(this, reorder, id).fillMaxWidth().background(cs.surface).padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Switch(id !in st.homeHidden, { on ->
                         vm.updateSettings { it.copy(homeHidden = if (on) it.homeHidden - id else it.homeHidden + id) }
                     })
                     Text(homeSectionName(id), Modifier.weight(1f).padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
-                    DragHandle(listState, i, order.lastIndex, { from, to -> moveTo(from, to) })
+                    DragHandle(listState, i, order.lastIndex, { from, to -> moveTo(from, to) }, state = reorder, key = id)
                 }
             }
         }

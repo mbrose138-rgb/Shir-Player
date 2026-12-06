@@ -205,7 +205,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
             IconButton({ vm.playerOpen = false }) { Icon(Icons.Rounded.KeyboardArrowDown, "Close", tint = fg, modifier = Modifier.size(28.dp)) }
             Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { vm.showQueues = true }.padding(vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("PLAYING FROM", color = muted, style = MaterialTheme.typography.labelSmall, letterSpacing = 0.8.sp)
+                Text(tr("PLAYING FROM"), color = muted, style = MaterialTheme.typography.labelSmall, letterSpacing = 0.8.sp)
                 Text("$qName · ${s.index + 1}/${s.count}", color = fg, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = fg) }
@@ -239,11 +239,11 @@ fun NowPlayingScreen(vm: MainViewModel) {
         // Title and artist (tap for the album / artist), favourite beside them
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(t?.title ?: "Nothing playing", color = fg, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(t?.title ?: tr("Nothing playing"), color = fg, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable(enabled = t != null && t.album.isNotEmpty()) {
                         t?.let { vm.open(Screen.Detail(ListKind.ALBUM, MainViewModel.albumKey(it), it.album)) }
                     })
-                Text(t?.artist?.ifEmpty { "Unknown artist" } ?: "", color = muted, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(t?.artist?.ifEmpty { tr("Unknown artist") } ?: "", color = muted, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable(enabled = t != null && t.artist.isNotEmpty()) {
                         t?.let { val a = MainViewModel.splitArtists(it.artist).first(); vm.open(Screen.Detail(ListKind.ARTIST, a, a)) }
                     })
@@ -262,9 +262,11 @@ fun NowPlayingScreen(vm: MainViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(formatTime(dragging?.let { (it * dur).toLong() } ?: s.positionMs), color = muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.weight(1f))
-            if (s.speed != 1f || vm.engine.abRepeat != null) Text(listOfNotNull(if (s.speed != 1f) formatSpeed(s.speed) else null, if (vm.engine.abRepeat != null) "A-B" else null).joinToString(" · "),
-                Modifier.clip(CircleShape).background(chip).clickable { if (vm.engine.abRepeat != null) vm.engine.clearAbRepeat() else speed = true }.padding(horizontal = 8.dp, vertical = 2.dp),
-                color = muted, style = MaterialTheme.typography.labelSmall)
+            // Speed pill: tap to change speed (A-B shows here too while it's on; tap to stop it)
+            Text(listOfNotNull(formatSpeed(s.speed), if (vm.engine.abRepeat != null) "A-B" else null).joinToString(" · "),
+                Modifier.clip(CircleShape).background(chip).clickable { if (vm.engine.abRepeat != null) vm.engine.clearAbRepeat() else speed = true }
+                    .padding(horizontal = 12.dp, vertical = 3.dp),
+                color = fg, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.weight(1f))
             Text(formatTime(s.durationMs), color = muted, style = MaterialTheme.typography.bodySmall)
         }
@@ -284,7 +286,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
         // One quiet row: shuffle, repeat, lyrics, queue
         if (settings.playerSecondaryBar) {
             Spacer(Modifier.height(if (compact) 6.dp else 18.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Row(Modifier.fillMaxWidth().clip(CircleShape).background(chip).padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 @Composable fun Quiet(icon: ImageVector, desc: String, on: Boolean, onLong: (() -> Unit)? = null, click: () -> Unit) {
                     Box(Modifier.size(if (compact) 40.dp else 48.dp).clip(CircleShape).background(if (on) fg.copy(alpha = 0.16f) else Color.Transparent)
                         .combinedClickable(onClick = click, onLongClick = onLong), contentAlignment = Alignment.Center) {
@@ -295,8 +297,8 @@ fun NowPlayingScreen(vm: MainViewModel) {
                 Quiet(if (s.repeat == RepeatSetting.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat: ${s.repeat}", s.repeat != RepeatSetting.OFF, { repeatMenu = true }) {
                     buzz(); if (settings.repeatUi == app.luma.music.data.ControlsUi.ADVANCED) repeatMenu = true else vm.engine.cycleRepeat()
                 }
-                Quiet(Icons.Rounded.Lyrics, if (showLyrics) "Show artwork" else "Lyrics", showLyrics) { showLyrics = !showLyrics }
-                Quiet(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", false) { vm.showQueues = true }
+                Quiet(Icons.Rounded.Lyrics, if (showLyrics) "Show artwork" else tr("Lyrics"), showLyrics) { showLyrics = !showLyrics }
+                Quiet(Icons.AutoMirrored.Rounded.QueueMusic, tr("Queue"), false) { vm.showQueues = true }
             }
         }
         if (settings.nowPlayingVolumeSlider && !compact) VolumeRow(fg, muted, chip)
@@ -377,12 +379,13 @@ fun NowPlayingScreen(vm: MainViewModel) {
         },
         MenuAction("Stop A-B repeat", Icons.Rounded.Close) { vm.engine.clearAbRepeat() },
     )) { repeatMenu = false }
-    if (menu && t != null) ActionSheet(t.title, t.artist, t.art(), songActions(vm, listOf(t), fav, context, { pick = true }, extra = listOf(
-        MenuAction("Speed ${formatSpeed(s.speed)}", Icons.Rounded.Speed) { speed = true },
+    if (menu && t != null) ActionSheet(t.title, t.artist, t.art(), songActions(vm, listOf(t), fav, context, { pick = true }, extra = (if (settings.developerMode) listOf(
+        // Developer mode only
         MenuAction("Skip buttons", Icons.Rounded.FastForward) { skipFor = true },
         MenuAction("When I tap the artwork…", Icons.Rounded.Image) { artTapMenu = true },
         MenuAction("Home", Icons.Rounded.Home) { vm.selectTab(Tab.HOME) },
         MenuAction((if (vm.engine.skipSilenceForCurrent()) "✓ " else "") + "Skip silence in this audio file only", Icons.Rounded.Speed) { vm.engine.toggleSkipSilenceForCurrent() },
+    ) else emptyList<MenuAction>()) + listOf(
         MenuAction("Sleep timer", Icons.Rounded.Bedtime) { sleep = true },
         MenuAction("Equaliser", Icons.Rounded.Equalizer) { vm.playerOpen = false; vm.open(Screen.Equalizer) },
         MenuAction("Save queue as playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) { vm.queueToPlaylist(qName) },
@@ -395,79 +398,144 @@ fun NowPlayingScreen(vm: MainViewModel) {
 
 fun formatSpeed(sp: Float): String = (if (sp == sp.toInt().toFloat()) "${sp.toInt()}" else "%.4f".format(sp).trimEnd('0').trimEnd('.')) + "×"
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SleepDialog(vm: MainViewModel, last: Int, onDismiss: () -> Unit) {
-    var minutes by remember { mutableFloatStateOf(last.toFloat()) }
-    var songs by remember { mutableFloatStateOf(1f) }
     val settings by vm.settings.collectAsStateWithLifecycle()
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Sleep timer") }, text = {
-        Column {
-            if (settings.recentSleepMinutes.isNotEmpty()) {
-                Text("Recent", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                    settings.recentSleepMinutes.forEach { m ->
-                        androidx.compose.material3.AssistChip(onClick = { vm.engine.startSleepTimer(m); onDismiss() }, label = { Text("$m min") })
+    val st by vm.engine.state.collectAsStateWithLifecycle()
+    val cs = MaterialTheme.colorScheme
+    // First choose how it ends: after a time, or after a number of songs
+    var bySongs by remember { mutableStateOf(false) }
+    var minutes by remember { mutableFloatStateOf(last.coerceIn(5, 180).toFloat()) }
+    var songs by remember { mutableFloatStateOf(1f) }
+    val active = st.sleepEndsAt > 0 || st.sleepSongsLeft > 0
+    val timeFmt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 28.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(cs.secondaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Bedtime, null, tint = cs.onSecondaryContainer)
+                }
+                Text(tr("Sleep timer"), Modifier.padding(start = 14.dp), style = MaterialTheme.typography.headlineSmall)
+            }
+            // A timer that's already running
+            if (active) {
+                Surface(shape = RoundedCornerShape(20.dp), color = cs.primaryContainer, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                    Row(Modifier.padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (st.sleepEndsAt > 0) "Stops at ${timeFmt.format(java.util.Date(st.sleepEndsAt))}"
+                            else "Stops after ${st.sleepSongsLeft} more ${if (st.sleepSongsLeft == 1) "song" else "songs"}",
+                            Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
+                        TextButton({ vm.engine.cancelSleepTimer(); vm.engine.setStopAfterCurrent(false); onDismiss() }) { Text(tr("Turn off")) }
                     }
                 }
             }
-            Text("After ${minutes.toInt()} minutes", style = MaterialTheme.typography.titleSmall)
-            Slider(minutes, { minutes = it }, valueRange = 1f..180f)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(15, 30, 45, 60).forEach { m -> TextButton({ minutes = m.toFloat() }, Modifier.weight(1f)) { Text("$m") } }
+            Spacer(Modifier.height(18.dp))
+            androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                androidx.compose.material3.SegmentedButton(!bySongs, { bySongs = false }, androidx.compose.material3.SegmentedButtonDefaults.itemShape(0, 2),
+                    icon = {}) { Text(tr("After a time")) }
+                androidx.compose.material3.SegmentedButton(bySongs, { bySongs = true }, androidx.compose.material3.SegmentedButtonDefaults.itemShape(1, 2),
+                    icon = {}) { Text(tr("After songs")) }
             }
-            TextButton({ vm.engine.startSleepTimer(minutes.toInt()); onDismiss() }, Modifier.fillMaxWidth()) { Text("Start timer") }
-            Text("Or after ${songs.toInt()} songs", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-            Slider(songs, { songs = it }, valueRange = 1f..20f, steps = 18)
-            TextButton({ vm.engine.startSleepAfterSongs(songs.toInt()); onDismiss() }, Modifier.fillMaxWidth()) { Text("Stop after ${songs.toInt()} songs") }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Fade out", Modifier.weight(1f)); Switch(settings.sleepFadeOut, { v -> vm.updateSettings { it.copy(sleepFadeOut = v) } })
+            Spacer(Modifier.height(22.dp))
+            // Big readout in a soft pill
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val big = if (bySongs) "${songs.toInt()} ${if (songs.toInt() == 1) "song" else "songs"}"
+                    else minutes.toInt().let { m -> if (m >= 60) "${m / 60} h${if (m % 60 > 0) " ${m % 60} min" else ""}" else "$m min" }
+                Text(big, Modifier.clip(CircleShape).background(cs.secondaryContainer).padding(horizontal = 26.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.displaySmall, color = cs.onSecondaryContainer)
+                Text(if (bySongs) (if (songs.toInt() == 1) "When this song ends" else "This song and ${songs.toInt() - 1} more")
+                    else "Ends at ${timeFmt.format(java.util.Date(System.currentTimeMillis() + minutes.toInt() * 60_000L))}",
+                    Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Let the last song finish", Modifier.weight(1f)); Switch(settings.sleepFinishLastSong, { v -> vm.updateSettings { it.copy(sleepFinishLastSong = v) } })
+            Spacer(Modifier.height(10.dp))
+            if (bySongs) StepSlider(songs, { songs = it }, 1f..20f, 1f, "songs")
+            else {
+                StepSlider(minutes, { minutes = it }, 5f..180f, 5f, "time")
+                val quick = (settings.recentSleepMinutes + listOf(15, 30, 45, 60)).distinct().take(4)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    quick.forEach { m ->
+                        androidx.compose.material3.SuggestionChip({ minutes = m.toFloat() }, label = { Text(if (m >= 60 && m % 60 == 0) "${m / 60} h" else "$m min") })
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { vm.updateSettings { it.copy(sleepFadeOut = !it.sleepFadeOut) } }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Fade out"), style = MaterialTheme.typography.bodyLarge)
+                    Text("Lower the volume gently at the end", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+                Switch(settings.sleepFadeOut, { v -> vm.updateSettings { it.copy(sleepFadeOut = v) } })
+            }
+            if (!bySongs) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { vm.updateSettings { it.copy(sleepFinishLastSong = !it.sleepFinishLastSong) } }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Let the last song finish"), style = MaterialTheme.typography.bodyLarge)
+                    Text("Stop at the end of the song that's playing when time runs out", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+                Switch(settings.sleepFinishLastSong, { v -> vm.updateSettings { it.copy(sleepFinishLastSong = v) } })
+            }
+            Spacer(Modifier.height(16.dp))
+            androidx.compose.material3.Button({
+                if (bySongs) vm.engine.startSleepAfterSongs(songs.toInt()) else vm.engine.startSleepTimer(minutes.toInt())
+                onDismiss()
+            }, Modifier.fillMaxWidth().height(56.dp)) {
+                Text(tr(if (active) "Restart timer" else "Start timer"), style = MaterialTheme.typography.titleMedium)
             }
         }
-    }, confirmButton = { TextButton(onDismiss) { Text("Close") } },
-        dismissButton = { TextButton({ vm.engine.cancelSleepTimer(); vm.engine.setStopAfterCurrent(false); onDismiss() }) { Text("Cancel timer") } })
+    }
 }
 
 @Composable
 private fun SpeedDialog(vm: MainViewModel, speed0: Float, pitch0: Float, onDismiss: () -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val advanced = settings.speedUi == app.luma.music.data.ControlsUi.ADVANCED
+    val cs = MaterialTheme.colorScheme
     var speed by remember { mutableFloatStateOf(speed0) }
     var pitch by remember { mutableFloatStateOf(pitch0) }
     var speedText by remember { mutableStateOf("%.4f".format(speed0)) }
     var pitchText by remember { mutableStateOf("%.4f".format(pitch0)) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Speed and pitch") }, text = {
+    var thisFileOnly by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = onDismiss, icon = { Icon(Icons.Rounded.Speed, null) }, title = { Text(tr("Playback speed")) }, text = {
         Column {
+            // Big readout in a soft pill, then the slider with − and +
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(formatSpeed(speed), Modifier.clip(CircleShape).background(cs.secondaryContainer).padding(horizontal = 22.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.headlineMedium, color = cs.onSecondaryContainer)
+            }
+            Spacer(Modifier.height(10.dp))
+            StepSlider(speed, { speed = it; speedText = "%.4f".format(it) }, 0.25f..3f, 0.05f, "speed")
             if (advanced) {
                 // Musicolet 6.9: precise to 4 decimal places
-                OutlinedTextField(speedText, { v -> speedText = v; v.toFloatOrNull()?.let { speed = it.coerceIn(0.1f, 4f) } }, label = { Text("Speed (0.1–4)") }, singleLine = true,
+                OutlinedTextField(speedText, { v -> speedText = v; v.toFloatOrNull()?.let { speed = it.coerceIn(0.1f, 4f) } }, Modifier.fillMaxWidth(),
+                    label = { Text("Exact speed (0.1–4)") }, singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
-                StepSlider(speed, { speed = it; speedText = "%.4f".format(it) }, 0.25f..3f, 0.05f, "speed")
-                OutlinedTextField(pitchText, { v -> pitchText = v; v.toFloatOrNull()?.let { pitch = it.coerceIn(0.25f, 4f) } }, label = { Text("Pitch (0.25–4)") }, singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+                Text("Pitch ${formatSpeed(pitch)}", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
                 StepSlider(pitch, { pitch = it; pitchText = "%.4f".format(it) }, 0.5f..2f, 0.05f, "pitch")
-                TextButton({ speed = 1f; pitch = 1f; speedText = "1.0000"; pitchText = "1.0000" }) { Text("Reset to 1×") }
-            } else {
-                Text(formatSpeed(speed), Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                StepSlider(speed, { speed = it }, 0.25f..3f, 0.05f, "speed")
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { v ->
-                        FilterChip(kotlin.math.abs(speed - v) < 0.001f, { speed = v }, label = { Text(formatSpeed(v)) }, modifier = Modifier.weight(1f))
-                    }
-                }
-                Text("Pitch and exact values: Settings → Playback → Speed control", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(pitchText, { v -> pitchText = v; v.toFloatOrNull()?.let { pitch = it.coerceIn(0.25f, 4f) } }, Modifier.fillMaxWidth(),
+                    label = { Text("Exact pitch (0.25–4)") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).clickable { thisFileOnly = !thisFileOnly },
+                verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Checkbox(thisFileOnly, { thisFileOnly = it })
+                Text(tr("For this file only"), style = MaterialTheme.typography.bodyLarge)
             }
         }
     }, confirmButton = {
-        Column(horizontalAlignment = Alignment.End) {
-            TextButton({ vm.engine.setTrackSpeed(speed, pitch); onDismiss() }) { Text("This song only") }
-            TextButton({ vm.engine.setTrackSpeed(0f, 0f); vm.updateSettings { it.copy(speed = speed, pitch = pitch) }; onDismiss() }) { Text("All songs") }
+        TextButton({
+            if (thisFileOnly) vm.engine.setTrackSpeed(speed, pitch)
+            else { vm.engine.setTrackSpeed(0f, 0f); vm.updateSettings { it.copy(speed = speed, pitch = pitch) } }
+            onDismiss()
+        }) { Text(tr("Apply")) }
+    }, dismissButton = {
+        Row {
+            TextButton({ speed = 1f; pitch = 1f; speedText = "1.0000"; pitchText = "1.0000" }) { Text(tr("Reset")) }
+            TextButton(onDismiss) { Text(tr("Cancel")) }
         }
-    }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
+    })
 }
+
 
 /** Round −10 / +10 button beside the controls. Tap to jump, hold to change the length or turn it off. */
 @OptIn(ExperimentalFoundationApi::class)

@@ -98,6 +98,12 @@ fun TrackList(
     }
     val tracks = remember(shown) { shown.map { it.track } }
     val state = rememberLazyListState()
+    val reorder = rememberReorderState()
+    // Keys that stay with a song when it moves (a repeated song gets a running number)
+    val rowKeys = remember(shown) {
+        val seen = HashMap<String, Int>()
+        shown.map { r -> val n = (seen[r.track.key] ?: 0) + 1; seen[r.track.key] = n; r.track.key + "#" + n }
+    }
     // Range select: long-press a second song while selecting selects everything in between (Musicolet 5.8)
     var anchor by remember { mutableStateOf(-1) }
     LaunchedEffect(selecting) { if (!selecting) anchor = -1 }
@@ -107,8 +113,10 @@ fun TrackList(
             if (quickSearch && rows.isNotEmpty()) item(key = "quicksearch") { ListSearch(query, { query = it }, "Search ${rows.size} songs") }
             header()
             if (shown.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
-            itemsIndexed(shown, key = { i, r -> r.track.key + "#" + i }, contentType = { _, _ -> "song" }) { i, r ->
+            itemsIndexed(shown, key = { i, _ -> rowKeys[i] }, contentType = { _, _ -> "song" }) { i, r ->
                 val sel = r.track.key in vm.selection
+                val canDrag = onReorder != null && query.isBlank() && !selecting
+                Box(if (canDrag) Modifier.reorderItem(this, reorder, rowKeys[i]).background(MaterialTheme.colorScheme.surfaceContainerLow) else Modifier) {
                 TrackRowItem(
                     row = r,
                     subtitle = subtitle(r) ?: listOf(r.track.artist.ifEmpty { "Unknown artist" }, formatTime(r.track.durationMs)).joinToString(" · "),
@@ -117,7 +125,7 @@ fun TrackList(
                     plays = playsFor(r),
                     moving = now.isPlaying,
                     selectionMode = selecting,
-                    trailing = if (onReorder != null && query.isBlank() && !selecting) ({ DragHandle(state, i, shown.lastIndex, onReorder) }) else null,
+                    trailing = if (canDrag && onReorder != null) ({ DragHandle(state, i, shown.lastIndex, onReorder, state = reorder, key = rowKeys[i]) }) else null,
                     onClick = {
                         if (selecting) { if (sel) vm.selection.remove(r.track.key) else { vm.selection.add(r.track.key); anchor = i } }
                         else when (vm.settings.value.tapAction) {
@@ -135,6 +143,7 @@ fun TrackList(
                     },
                     onMenu = { menuFor = r to i },
                 )
+                }
             }
         }
         if (shown.size > 40) FastScroller(state, shown.size, { idx -> scrollLabel(shown[idx.coerceIn(shown.indices)]) }, Modifier.align(Alignment.CenterEnd))

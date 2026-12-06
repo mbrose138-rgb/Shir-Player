@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -93,7 +94,9 @@ fun StatsScreen(vm: MainViewModel) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
-            Text("Listening stats", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Listening stats"), Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.headlineSmall)
+            CircleIconButton(Icons.Rounded.AutoAwesome, tr("Your year in music")) { vm.open(Screen.YearReview) }
+            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
             CircleIconButton(Icons.Rounded.Share, "Share summary") {
                 val label = when (period) { StatPeriod.TODAY -> "today"; StatPeriod.WEEK -> "this week"; StatPeriod.MONTH -> "this month"; StatPeriod.YEAR -> "this year"; StatPeriod.ALL -> "all time" }
                 vm.shareSummary(label, ranked.map { "${it.first.track.title} – ${it.first.track.artist}" to it.second }, artists)

@@ -60,7 +60,7 @@ fun DetailScreen(vm: MainViewModel, d: Screen.Detail) {
             plItems.mapNotNull { byKey[it.trackKey] }
         } else vm.tracksFor(d.kind, d.id, rows)
     }
-    val artistArt = remember(list) { if (d.kind == ListKind.ARTIST || d.kind == ListKind.ALBUM_ARTIST) (artistsOf(list).firstOrNull { it.name == d.title }?.art ?: list.firstNotNullOfOrNull { it.track.art() }) else null }
+    val artistArt = remember(list) { if (d.kind == ListKind.ARTIST || d.kind == ListKind.ALBUM_ARTIST) (artistsOf(list).firstOrNull { it.name == d.title }?.art ?: list.groupBy { MainViewModel.albumKey(it.track) }.maxByOrNull { e -> e.value.sumOf { it.playsTotal ?: 0 } }?.value?.first()?.track?.art()) else null }
     val missing = if (playlistId != null) plItems.size - list.size else 0
     val tracks = remember(list) { list.map { it.track } }
 

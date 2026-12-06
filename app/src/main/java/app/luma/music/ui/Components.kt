@@ -81,6 +81,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.ui.platform.LocalContext
@@ -113,8 +115,14 @@ fun Artwork(
     val ctx = LocalContext.current
     val px = with(LocalDensity.current) { (size ?: 320.dp).roundToPx() }
     val m = (if (size != null) modifier.width(size) else modifier.fillMaxWidth()).aspectRatio(aspect).clip(shape)
-    Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-        Icon(fallback, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+    // No artwork: a soft two-tone gradient from the theme (each song/album gets its own angle and mix) with the icon on top
+    val cs = MaterialTheme.colorScheme
+    val seed = (model?.toString()?.hashCode() ?: 0)
+    val pair = when (Math.floorMod(seed, 3)) { 0 -> cs.primaryContainer to cs.tertiaryContainer; 1 -> cs.secondaryContainer to cs.primaryContainer; else -> cs.tertiaryContainer to cs.secondaryContainer }
+    val brush = if (Math.floorMod(seed shr 3, 2) == 0) androidx.compose.ui.graphics.Brush.linearGradient(listOf(pair.first, pair.second))
+        else androidx.compose.ui.graphics.Brush.radialGradient(listOf(pair.second, pair.first))
+    Box(m.background(brush), contentAlignment = Alignment.Center) {
+        Icon(fallback, null, tint = cs.onPrimaryContainer.copy(alpha = 0.55f),
             modifier = Modifier.fillMaxSize(0.42f))
         // No embedded art: fall back to cover.jpg / folder.jpg in the song's folder
         var alt by remember(model) { mutableStateOf<Any?>(null) }
@@ -263,7 +271,7 @@ fun ActionSheet(title: String, subtitle: String, art: Any?, actions: List<MenuAc
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(a.icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(a.label, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
+                    Text(tr(a.label), Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
@@ -336,6 +344,24 @@ fun songActions(
         if (vm.settings.value.showHideInMenu) add(MenuAction("Hide from library", Icons.Rounded.VisibilityOff, "hide") { vm.hide(keys) })
         add(MenuAction(if (one != null) "Delete file" else "Delete ${tracks.size} files", Icons.Rounded.Delete, "delete") { vm.confirmDelete = tracks })
     }.filter { it.id.isEmpty() || (it.id !in hidden && it.id !in (if (nowPlaying) NOW_PLAYING_HIDDEN else LIBRARY_HIDDEN)) }
+        .let { applySongMenuOrder(it, vm.settings.value.songMenuOrder) }
+}
+
+/** Song-menu ids in the user's order; options added in later versions go at the end. */
+fun songMenuOrdered(order: List<String>): List<String> {
+    val ids = SONG_MENU_ITEMS.map { it.first }
+    return order.filter { it in ids } + ids.filter { it !in order }
+}
+
+/** Puts the standard options into the chosen order; extra items (like Sleep timer) keep their places. */
+private fun applySongMenuOrder(items: List<MenuAction>, order: List<String>): List<MenuAction> {
+    if (order.isEmpty()) return items
+    val rank = songMenuOrdered(order).withIndex().associate { (i, id) -> id to i }
+    val slots = items.indices.filter { items[it].id in rank }
+    val sorted = slots.map { items[it] }.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
+    val out = items.toMutableList()
+    slots.forEachIndexed { n, slot -> out[slot] = sorted[n] }
+    return out
 }
 
 /**
@@ -492,9 +518,26 @@ object FolderArt {
  * Google-style drag handle (the six-dot/two-line grip on the right of a row). Hold it and slide up or down
  * to move the row; each half row moved swaps one place. Used for Home sections, the queue, playlists and tabs.
  */
+/** Which row is being dragged and how far it has moved, so that row can follow the finger. */
+class ReorderState {
+    var key by mutableStateOf<Any?>(null)
+    var offset by androidx.compose.runtime.mutableFloatStateOf(0f)
+}
+
+@Composable
+fun rememberReorderState(): ReorderState = remember { ReorderState() }
+
+/**
+ * Put on each reorderable row: the dragged row floats above the others and follows the finger;
+ * the other rows slide smoothly into their new places.
+ */
+fun Modifier.reorderItem(scope: androidx.compose.foundation.lazy.LazyItemScope, state: ReorderState, key: Any): Modifier =
+    if (state.key == key) this.zIndex(1f).graphicsLayer { translationY = state.offset; shadowElevation = 12f; scaleX = 1.02f; scaleY = 1.02f }
+    else with(scope) { this@reorderItem.animateItem() }
+
 @Composable
 fun DragHandle(listState: androidx.compose.foundation.lazy.LazyListState, index: Int, lastIndex: Int, onMove: (from: Int, to: Int) -> Unit,
-               modifier: Modifier = Modifier) {
+               modifier: Modifier = Modifier, state: ReorderState? = null, key: Any? = null) {
     val idx by androidx.compose.runtime.rememberUpdatedState(index)
     val last by androidx.compose.runtime.rememberUpdatedState(lastIndex)
     val move by androidx.compose.runtime.rememberUpdatedState(onMove)
@@ -506,13 +549,15 @@ fun DragHandle(listState: androidx.compose.foundation.lazy.LazyListState, index:
             var acc = 0f
             var cur = 0
             detectDragGestures(
-                onDragStart = { acc = 0f; cur = idx; dragging = true; view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
-                onDragEnd = { dragging = false }, onDragCancel = { dragging = false },
+                onDragStart = { acc = 0f; cur = idx; dragging = true; state?.key = key; state?.offset = 0f; view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
+                onDragEnd = { dragging = false; state?.key = null; state?.offset = 0f },
+                onDragCancel = { dragging = false; state?.key = null; state?.offset = 0f },
             ) { change, d ->
                 change.consume(); acc += d.y
                 val h = listState.layoutInfo.visibleItemsInfo.map { it.size }.average().toFloat().takeIf { it > 0f } ?: 140f
                 if (acc > h / 2 && cur < last) { move(cur, cur + 1); cur++; acc -= h; view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
                 else if (acc < -h / 2 && cur > 0) { move(cur, cur - 1); cur--; acc += h; view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+                state?.offset = acc   // the row follows the finger between swaps
             }
         }, contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.DragHandle, "Hold and slide to move", tint = if (dragging) cs.onSecondaryContainer else cs.onSurfaceVariant)

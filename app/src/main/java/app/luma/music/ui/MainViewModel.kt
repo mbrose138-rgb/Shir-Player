@@ -59,6 +59,7 @@ sealed interface Screen {
     data object Stats : Screen
     data object Apps : Screen
     data object EditHome : Screen
+    data object YearReview : Screen
 }
 
 enum class StatPeriod { TODAY, WEEK, MONTH, YEAR, ALL }

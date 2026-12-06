@@ -93,6 +93,7 @@ fun QueuesView(vm: MainViewModel) {
         val seen = HashMap<String, Int>()
         qItems.map { r -> val k = r?.track?.key ?: "missing"; val n = (seen[k] ?: 0) + 1; seen[k] = n; "$k#$n" }
     }
+    val reorder = rememberReorderState()
     val remaining = qItems.drop(s.index + 1).sumOf { it?.track?.durationMs ?: 0 } + (s.durationMs - s.positionMs).coerceAtLeast(0)
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -127,7 +128,8 @@ fun QueuesView(vm: MainViewModel) {
                 val dismiss = androidx.compose.material3.rememberSwipeToDismissBoxState(confirmValueChange = { v ->
                     if (v != androidx.compose.material3.SwipeToDismissBoxValue.Settled && !playing) { vm.removeFromQueueUndoable(i); true } else false
                 })
-                androidx.compose.material3.SwipeToDismissBox(dismiss, enableDismissFromStartToEnd = !playing, enableDismissFromEndToStart = !playing,
+                androidx.compose.material3.SwipeToDismissBox(dismiss, modifier = Modifier.reorderItem(this, reorder, stableKeys[i]),
+                    enableDismissFromStartToEnd = !playing && reorder.key == null, enableDismissFromEndToStart = !playing && reorder.key == null,
                     backgroundContent = {
                         Box(Modifier.fillMaxSize().background(cs.errorContainer).padding(horizontal = 20.dp), contentAlignment =
                             if (dismiss.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd) {
@@ -157,7 +159,7 @@ fun QueuesView(vm: MainViewModel) {
                     val qPlays = r?.playsTotal ?: 0
                     if (LocalListStyle.current.showPlays && qPlays > 0) Text("$qPlays", Modifier.padding(end = 2.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(cs.surfaceVariant).padding(horizontal = 7.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
-                    DragHandle(listState, idx, qItems.lastIndex, { from, to -> vm.engine.moveInQueue(from, to) })
+                    DragHandle(listState, idx, qItems.lastIndex, { from, to -> vm.engine.moveInQueue(from, to) }, state = reorder, key = stableKeys[i])
                     androidx.compose.material3.IconButton({ songMenu = i }, Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreVert, "More", tint = cs.onSurfaceVariant) }
                 }
                 }

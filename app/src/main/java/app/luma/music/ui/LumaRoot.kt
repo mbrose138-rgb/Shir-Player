@@ -189,6 +189,7 @@ fun LumaRoot(vm: MainViewModel) {
                 Screen.Stats -> StatsScreen(vm)
                 Screen.Apps -> AppsScreen(vm)
                 Screen.EditHome -> EditHomeScreen(vm)
+                Screen.YearReview -> YearReviewScreen(vm)
                 null -> when (d.tab) {
                     Tab.PLAYING -> PlayingTab(vm)
                     Tab.LIBRARY -> LibraryScreen(vm)
@@ -317,7 +318,7 @@ private fun ScanSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     val (done, total) = vm.scanProgress
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-            Text(if (vm.scanning) "Scanning library" else "Library scan finished", style = MaterialTheme.typography.titleLarge)
+            Text(tr(if (vm.scanning) "Scanning library" else "Library scan finished"), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(14.dp))
             if (vm.scanning) {
                 PixelProgressBar(Modifier.fillMaxWidth(), if (total > 0) ({ done / total.toFloat() }) else null)
@@ -330,16 +331,16 @@ private fun ScanSheet(vm: MainViewModel, onDismiss: () -> Unit) {
             }
             Text("You can close this; the scan keeps going.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             Spacer(Modifier.height(18.dp))
-            Text("Leave out", style = MaterialTheme.typography.titleSmall, color = cs.primary)
+            Text(tr("Leave out"), style = MaterialTheme.typography.titleSmall, color = cs.primary)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onDismiss(); vm.open(Screen.SettingsPage("excluded")) }.padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Excluded folders", style = MaterialTheme.typography.bodyLarge)
+                    Text(tr("Excluded folders"), style = MaterialTheme.typography.bodyLarge)
                     Text(if (st.excludedFolders.isEmpty()) "None" else "${st.excludedFolders.size} folders", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
             }
-            Text("Songs shorter than", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge)
+            Text(tr("Songs shorter than"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge)
             val secs = listOf(0, 10, 30, 60, 120)
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 secs.forEach { v ->
@@ -355,7 +356,7 @@ private fun ScanSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                 Text("Include voice notes, podcasts and ringtones", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 androidx.compose.material3.Switch(st.includeNonMusicAudio, { v -> vm.updateSettings { it.copy(includeNonMusicAudio = v) } })
             }
-            if (!vm.scanning) TextButton({ vm.rescan() }, Modifier.align(Alignment.End).padding(top = 8.dp)) { Text("Scan again") }
+            if (!vm.scanning) TextButton({ vm.rescan() }, Modifier.align(Alignment.End).padding(top = 8.dp)) { Text(tr("Scan again")) }
         }
     }
 }
@@ -383,9 +384,9 @@ private fun BarIcon(icon: ImageVector, label: String, on: Boolean, onClick: () -
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     Box(Modifier.size(36.dp).clip(CircleShape).background(if (on) cs.primary else androidx.compose.ui.graphics.Color.Transparent)
-        .combinedClickable(onClick = onClick, onLongClick = { android.widget.Toast.makeText(ctx, label, android.widget.Toast.LENGTH_SHORT).show() }),
+        .combinedClickable(onClick = onClick, onLongClick = { android.widget.Toast.makeText(ctx, tr(label), android.widget.Toast.LENGTH_SHORT).show() }),
         contentAlignment = Alignment.Center) {
-        Icon(icon, label, Modifier.size(20.dp), tint = if (on) cs.onPrimary else cs.onSurfaceVariant)
+        Icon(icon, tr(label), Modifier.size(20.dp), tint = if (on) cs.onPrimary else cs.onSurfaceVariant)
     }
 }
 

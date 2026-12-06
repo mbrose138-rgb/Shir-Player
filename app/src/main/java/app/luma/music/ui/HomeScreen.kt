@@ -209,11 +209,11 @@ fun HomeScreen(vm: MainViewModel) {
             }
             "mix" -> {
                 item(key = id) {
-                    val subtitle = if (mix.isEmpty()) "Building your mix…" else "Today's mix for you"
+                    val subtitle = if (mix.isEmpty()) "Building your mix…" else tr("Today's mix for you")
                     val playMix: () -> Unit = { if (mix.isNotEmpty()) vm.play("Your Mix", mix.map { it.track }, 0) }
                     if (shortScreen) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Your Mix", fontSize = 26.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium)
+                            Text(tr("Your Mix"), fontSize = 26.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium)
                             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
                         Surface(onClick = playMix, shape = CircleShape, color = cs.primary, modifier = Modifier.size(46.dp)) {
@@ -221,7 +221,7 @@ fun HomeScreen(vm: MainViewModel) {
                         }
                     } else Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 34.dp)) {
                         Column {
-                            Text("Your\nMix", fontSize = 54.sp, lineHeight = 50.sp, fontWeight = FontWeight.Medium, letterSpacing = (-1.5).sp)
+                            Text(if (I18n.lang == "en") "Your\nMix" else tr("Your Mix"), fontSize = 54.sp, lineHeight = 50.sp, fontWeight = FontWeight.Medium, letterSpacing = (-1.5).sp)
                             Text(subtitle, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
                         }
                         Surface(onClick = playMix, shape = CircleShape, color = cs.primary, modifier = Modifier.align(Alignment.BottomEnd).size(80.dp),
@@ -231,10 +231,11 @@ fun HomeScreen(vm: MainViewModel) {
                 if (mix.size >= 3) item(key = "collage") { Collage(mix.take(3)) { vm.play("Your Mix", mix.map { it.track }, it) } }
                 item(key = "quick") {
                     LazyRow(Modifier.padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item { QuickChip(Icons.Rounded.Shuffle, "Shuffle all") { vm.shuffle("All songs", vm.musicOnly(rows.map { it.track })) } }
-                        item { QuickChip(Icons.Rounded.Favorite, "Favourites") { vm.open(Screen.Detail(ListKind.FAVOURITES, "", "Favourites")) } }
-                        item { QuickChip(Icons.Rounded.NewReleases, "Recently added") { vm.open(Screen.Detail(ListKind.RECENTLY_ADDED, "", "Recently added")) } }
-                        item { QuickChip(Icons.Rounded.History, "History") { vm.open(Screen.Detail(ListKind.RECENTLY_PLAYED, "", "Recently played")) } }
+                        item { QuickChip(Icons.Rounded.Shuffle, tr("Shuffle all")) { vm.shuffle("All songs", vm.musicOnly(rows.map { it.track })) } }
+                        item { QuickChip(Icons.Rounded.Favorite, tr("Favourites")) { vm.open(Screen.Detail(ListKind.FAVOURITES, "", "Favourites")) } }
+                        item { QuickChip(Icons.Rounded.NewReleases, tr("Recently added")) { vm.open(Screen.Detail(ListKind.RECENTLY_ADDED, "", "Recently added")) } }
+                        item { QuickChip(Icons.Rounded.History, tr("History")) { vm.open(Screen.Detail(ListKind.RECENTLY_PLAYED, "", "Recently played")) } }
+                        item { QuickChip(Icons.Rounded.AutoAwesome, tr("Your year in music")) { vm.open(Screen.YearReview) } }
                     }
                 }
             }
@@ -279,7 +280,7 @@ fun HomeScreen(vm: MainViewModel) {
                                         shape = RoundedCornerShape(18.dp), color = cs.surfaceContainer, modifier = Modifier.weight(1f)) {
                                         Column(Modifier.padding(10.dp)) {
                                             Icon(ic, null, tint = cs.primary, modifier = Modifier.size(20.dp))
-                                            Text(name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                            Text(tr(name), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
                                             Text("$n", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                                         }
                                     }
@@ -436,7 +437,7 @@ fun HomeScreen(vm: MainViewModel) {
                     }
                 }
             }
-            "stats" -> if (homeSt.showHomeStats) {
+            "stats" -> {
                 item(key = "h_$id") { HomeHeader("Listening stats", onLongClick = editHome) { vm.open(Screen.Stats) } }
                 item(key = id) {
                     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -482,7 +483,7 @@ fun HomeScreen(vm: MainViewModel) {
             }
         }
         if (editable && rows.isNotEmpty()) item(key = "edit") {
-            TextButton({ vm.open(Screen.EditHome) }, Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("Edit Home") }
+            TextButton({ vm.open(Screen.EditHome) }, Modifier.fillMaxWidth().padding(top = 12.dp)) { Text(tr("Edit Home")) }
         }
     }
     menu?.let { m -> HomeMenuSheet(vm, m) { menu = null } }
@@ -694,7 +695,7 @@ private fun SmartMixSheet(vm: MainViewModel, rows: List<TrackRow>, onDismiss: ()
 private fun HomeHeader(t: String, sub: String? = null, onLongClick: (() -> Unit)? = null, onMore: (() -> Unit)? = null) {
     val m = if (onMore != null || onLongClick != null) Modifier.combinedClickable(onClick = { onMore?.invoke() }, onLongClick = onLongClick) else Modifier
     Row(Modifier.fillMaxWidth().then(m).padding(start = 16.dp, end = 8.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(t, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        Text(tr(t), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
         if (sub != null) Text(sub, Modifier.padding(end = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (onMore != null) Box(Modifier.size(30.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "See all", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -123,12 +123,12 @@ fun LibraryScreen(vm: MainViewModel) {
                     if (settings.tabsAsIcons) {
                         val ctx = androidx.compose.ui.platform.LocalContext.current
                         Box(Modifier.size(38.dp).clip(CircleShape).background(if (sel) cs.primary else cs.surfaceContainerHigh)
-                            .combinedClickable(onClick = { vm.libraryPage = i }, onLongClick = { android.widget.Toast.makeText(ctx, p, android.widget.Toast.LENGTH_SHORT).show() }),
+                            .combinedClickable(onClick = { vm.libraryPage = i }, onLongClick = { android.widget.Toast.makeText(ctx, tr(p), android.widget.Toast.LENGTH_SHORT).show() }),
                             contentAlignment = Alignment.Center) {
-                            Icon(tabIcon(p), p, Modifier.size(19.dp), tint = if (sel) cs.onPrimary else cs.onSurface)
+                            Icon(tabIcon(p), tr(p), Modifier.size(19.dp), tint = if (sel) cs.onPrimary else cs.onSurface)
                         }
                     } else FilterChip(
-                        selected = sel, onClick = { vm.libraryPage = i }, label = { Text(p) }, shape = CircleShape,
+                        selected = sel, onClick = { vm.libraryPage = i }, label = { Text(tr(p)) }, shape = CircleShape,
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cs.primary, selectedLabelColor = cs.onPrimary), border = null,
                     )
                 }
@@ -219,7 +219,7 @@ data class AlbumInfo(val key: String, val name: String, val artist: String, val 
 fun albumsOf(rows: List<TrackRow>): List<AlbumInfo> = rows.groupBy { MainViewModel.albumKey(it.track) }.map { (k, l) ->
     val t = l.first().track
     AlbumInfo(k, t.album.ifEmpty { "Unknown album" }, t.albumArtist.ifEmpty { t.artist }.ifEmpty { "Unknown artist" },
-        l.maxOf { it.track.year }, l.size, t.artUri(), l.sumOf { it.playsTotal ?: 0 }, l.maxOf { it.track.dateAdded },
+        l.maxOf { it.track.year }, l.size, t.art(), l.sumOf { it.playsTotal ?: 0 }, l.maxOf { it.track.dateAdded },
         t.artist.ifEmpty { "Unknown artist" }, l.firstOrNull { it.track.composer.isNotEmpty() }?.track?.composer.orEmpty())
 }.sortedBy { MainViewModel.sortKey(it.name) }
 
@@ -309,7 +309,7 @@ fun artistsOf(rows: List<TrackRow>): List<ArtistInfo> {
         albums.getOrPut(a) { HashSet() }.add(r.track.album)
         val ak = MainViewModel.albumKey(r.track)
         val ap = albumPlays.getOrPut(a) { HashMap() }; ap[ak] = (ap[ak] ?: 0) + (r.playsTotal ?: 0)
-        r.track.artUri()?.let { u -> albumArt.getOrPut(a) { HashMap() }.putIfAbsent(ak, u) }
+        albumArt.getOrPut(a) { HashMap() }.putIfAbsent(ak, r.track.art())
     } }
     return songs.map { (n, c) ->
         val best = albumArt[n]?.keys?.maxByOrNull { albumPlays[n]?.get(it) ?: 0 }
@@ -405,7 +405,11 @@ private fun GroupPage(vm: MainViewModel, rows: List<TrackRow>, kind: ListKind, n
         items(shownGroups, key = { it.first }) { (name, l, _) ->
             Row(Modifier.fillMaxWidth().clickable { vm.open(Screen.Detail(kind, name, name.ifEmpty { "Unknown" })) }
                 .padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (kind == ListKind.ALBUM_ARTIST) InitialsAvatar(name.ifEmpty { "?" }, size = 46.dp) else Artwork(l.first().track.art(), size = 46.dp)
+                // Album artists: the art of their most-played album
+                val groupArt = remember(l) {
+                    l.groupBy { MainViewModel.albumKey(it.track) }.maxByOrNull { e -> e.value.sumOf { it.playsTotal ?: 0 } }?.value?.first()?.track?.art()
+                }
+                if (kind == ListKind.ALBUM_ARTIST) InitialsAvatar(name.ifEmpty { "?" }, size = 46.dp, art = groupArt) else Artwork(l.first().track.art(), size = 46.dp)
                 Column(Modifier.padding(start = 10.dp)) {
                     Text(name.ifEmpty { "Unknown" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${l.size} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

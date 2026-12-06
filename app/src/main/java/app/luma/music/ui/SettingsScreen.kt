@@ -129,6 +129,8 @@ data class SettingsPageDef(val id: String, val title: String, val summary: Strin
 class Launchers(
     val backup: () -> Unit, val restore: () -> Unit, val songsCsv: () -> Unit, val artistsCsv: () -> Unit,
     val importM3u: () -> Unit, val exportM3u: () -> Unit, val pickExportFolder: () -> Unit, val pickBackupFolder: () -> Unit,
+    /** Android's picker to give Shir Player access to the SD card. */
+    val sdCard: () -> Unit = {},
 )
 
 @Composable
@@ -155,6 +157,10 @@ private fun rememberLaunchers(vm: MainViewModel): Launchers {
             vm.scheduleAutoBackup(null)
         }
     }
+    val sdLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val u = r.data?.data
+        if (u != null && app.luma.music.data.SdCard.keepAccess(ctx, u)) vm.message = "SD card access allowed" else if (r.resultCode == android.app.Activity.RESULT_OK) vm.message = "Couldn't keep access to that folder"
+    }
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     var choosing by remember { mutableStateOf(false) }
     // A dialog (not the choice page) so the file launcher above stays registered while choosing.
@@ -170,6 +176,7 @@ private fun rememberLaunchers(vm: MainViewModel): Launchers {
         exportM3u = { if (playlists.isEmpty()) vm.message = "No playlists yet" else choosing = true },
         pickExportFolder = { folder.launch(null) },
         pickBackupFolder = { backupFolder.launch(null) },
+        sdCard = { sdLauncher.launch(app.luma.music.data.SdCard.accessIntent()) },
     )
 }
 
@@ -224,7 +231,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             },
             PAction("Default home app", "Open Android's setting to pick which app is the home screen") { Launcher.openHomeSettings(vm.getApplication<android.app.Application>()) },
             PAction("All apps", "The list of every app on the phone (also the grid button on Home)") { vm.open(Screen.Apps) },
-            PAction("Edit Home", "Move sections up or down and hide the ones you don't want. Also: long-press any section title on Home") { vm.open(Screen.EditHome) },
+            PAction("Edit Home", "Switch sections on or off, drag them into order, or reset. Also: long-press any section title on Home") { vm.open(Screen.EditHome) },
             PAction("Reset Home", "Back to the default order and the default sections") { u { it.copy(homeOrder = emptyList(), homeHidden = app.luma.music.data.AppSettings().homeHidden) } },
             PSwitch("Lock Home layout", "No long-press editing or pinning on Home", s.homeLayoutLocked) { v -> u { it.copy(homeLayoutLocked = v) } },
             PChoice("Items per shelf", listOf("6", "10", "15", "20"), listOf(6, 10, 15, 20).indexOf(s.shelfSize).coerceAtLeast(0)) { i -> u { it.copy(shelfSize = listOf(6, 10, 15, 20)[i]) } },
@@ -242,6 +249,10 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             PSwitch("Song under the clock", "Shows what's playing beneath the time", s.clockShowSong) { v -> u { it.copy(clockShowSong = v) } },
             PSwitch("Battery next to the date", null, s.clockShowBattery) { v -> u { it.copy(clockShowBattery = v) } },
             PSwitch("Tap the clock to open alarms", null, s.clockTapOpensAlarm) { v -> u { it.copy(clockTapOpensAlarm = v) } },
+            PChoice("Language", I18n.CHOICES.map { it.second }, I18n.CHOICES.indexOfFirst { it.first == s.language }.coerceAtLeast(0),
+                listOf("Menus, headings and buttons are translated; some longer descriptions stay in English. עברית and ייִדיש read right to left")) { i ->
+                u { it.copy(language = I18n.CHOICES[i].first) }
+            },
             PSwitch("Developer mode", if (s.developerMode) "Every setting is shown" else "Off: only the everyday settings are shown. Turn on to see all the extras", s.developerMode) { v -> u { it.copy(developerMode = v) } },
             PChoice("When I tap the artwork", listOf("Do nothing", "Play / pause", "Show it full size", "Change the artwork"), s.artTapAction.coerceIn(0, 3),
                 listOf(null, null, null, "Opens the tag editor for the song")) { i -> u { it.copy(artTapAction = i) } },
@@ -266,6 +277,8 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             PChoice("\"Recently added\" covers", listOf(7, 14, 30, 60, 90, 365).map { "Last $it days" }, listOf(7, 14, 30, 60, 90, 365).indexOf(s.recentlyAddedDays)) { i -> u { it.copy(recentlyAddedDays = listOf(7, 14, 30, 60, 90, 365)[i]) } },
             PChoice("\"Recently played\" covers", listOf(1, 3, 7, 14, 30, 90).map { if (it == 1) "Today" else "Last $it days" }, listOf(1, 3, 7, 14, 30, 90).indexOf(s.recentlyPlayedDays)) { i -> u { it.copy(recentlyPlayedDays = listOf(1, 3, 7, 14, 30, 90)[i]) } },
             PAction("Force full rescan", "Re-reads every file's tags, not just new ones") { vm.rescan(force = true) },
+            PAction("SD card access", if (app.luma.music.data.SdCard.anyCardWithoutAccess(ctx)) "Needed to edit tags, rename, move and save lyrics on the memory card. In the picker, open the SD card and tap \"Use this folder\""
+                else "Allowed, or no memory card in the phone") { launch.sdCard() },
             PAction("All files access", if (AudioFiles.hasFullAccess(ctx)) "Allowed: tag editing, rename, copy, move, .lrc files" else "Needed for tag editing, rename, copy, move and .lrc files") {
                 ctx.startActivity(AudioFiles.fullAccessIntent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             },
@@ -395,8 +408,8 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             PAction("Automatic backup folder", s.autoBackupFolderUri.ifEmpty { "Not set · the newest 5 backups are kept" }) { launch.pickBackupFolder() },
             PAction("Import from Musicolet", "Play counts, positions, queues, playlists, favourites, notes") { vm.open(Screen.Import) },
         )),
-        SettingsPageDef("help", "Help and info", "Version ${BuildConfig.VERSION_NAME} · by Binny Rose", Icons.AutoMirrored.Rounded.HelpOutline, listOf(
-            PAction("Help and info", "What's new, our commitment, licences") { vm.open(Screen.Help) },
+        SettingsPageDef("help", "Help and info", "Version ${BuildConfig.VERSION_NAME} · by RoseStudios", Icons.AutoMirrored.Rounded.HelpOutline, listOf(
+            PAction("Help and info", "What's new (the full changelog), our commitment, licences") { vm.open(Screen.Help) },
         )),
         SettingsPageDef("homesections", "Home sections", "", Icons.Rounded.Home, sectionSwitches),
         SettingsPageDef("extras", "Extras", "", Icons.Rounded.Home, listOf<Pref>(
@@ -445,19 +458,18 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
     fun dh(title: String): List<Pref> = if (dev) listOf(PHeader(title)) else emptyList()
     val ic = androidx.compose.material.icons.Icons.Rounded
     used += "Import from Musicolet"   // removed: use Back up / Restore
+    used += "Reset Home"; HOME_SECTIONS.forEach { used += "Show ${it.second}" }   // now inside Edit Home
 
     val general = SettingsPageDef("general", "General", "Developer mode, start-up, back button", ic.Settings,
         pick("Developer mode") +
         PHeader("Opening and closing") + pick("Open the app on", "Back button returns to the previous tab") +
         d("Start playing when the app opens", "Stop when the app is swiped away", "Confirm before exiting") +
         PHeader("Lists") + pick("Tapping a song") +
-        PHeader("Language") + PCustom("Language") {
-            Text("Shir Player is in English only for now.", Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        })
+        PHeader("Language") + pick("Language"))
 
     val homeLauncher = SettingsPageDef("home", "Home", "Home sections" + if (dev) ", launcher, clock, night mode" else "", ic.Home,
-        listOf<Pref>(PHeader("Home sections")) + pick("Edit Home", "Reset Home") + pick(*HOME_SECTIONS.map { "Show ${it.second}" }.toTypedArray()) + d("Lock Home layout") +
+        // One "Edit Home" entry: it has the on/off switches, the order and Reset (the old per-section switches were duplicates)
+        listOf<Pref>(PHeader("Home sections")) + pick("Edit Home") + d("Lock Home layout") +
         dh("Launcher") + d("Use as launcher", "Default home app", "All apps", "Hide status and navigation bars on Home") +
         dh("Clock") + d("Song under the clock", "Battery next to the date", "Tap the clock to open alarms") +
         dh("Section options") + d("Items per shelf", "Album of the day comes from", "Forgotten favourites: not played for") +
@@ -468,7 +480,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         d("Blur strength", "Background dimming", "Progress bar", "Artwork shape in player") +
         PHeader("Lists") + pick("Song cards", "Show play counts in song lists") + d("Show artwork in lists", "Compact lists", "Album grid columns") +
         PHeader("Tabs") + pick("Show tabs as icons", "Library tabs", "Screen animations") +
-        (if (dev) listOf(PHeader("Menus"), PNav("Song menu", "Choose which options appear in menus", "menu")) else emptyList()))
+        (if (dev) listOf(PHeader("Menus"), PNav("Song menu", "Switch options on or off and drag them into order", "songmenu")) else emptyList()))
 
     val nowPlaying = SettingsPageDef("nowplaying", "Now Playing", "Artwork tap, gestures, skip buttons, lock screen", ic.PlayCircle,
         listOf<Pref>(PHeader("Artwork and gestures")) + pick("When I tap the artwork", "Swipe down to close the player", "Swipe the artwork to change song",
@@ -500,7 +512,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         dh("Earphone buttons") + d("Double click", "Triple click", "Time between clicks"))
 
     val library = SettingsPageDef("library", "Library", "Scanning, excluded folders, artwork" + if (dev) ", tags" else "", ic.LibraryMusic,
-        listOf<Pref>(PHeader("Scanning")) + starts("Rescan music now") + starts("Scanning") + pick("Only scan when I ask", "Excluded folders", "Folder artwork") +
+        listOf<Pref>(PHeader("Scanning")) + starts("Rescan music now") + starts("Scanning") + pick("Only scan when I ask", "Excluded folders", "Folder artwork", "SD card access") +
         d("Ignore files shorter than", "Include non-music audio", "Skip folders with .nomedia", "Hidden songs") +
         dh("Tags and names") + d("Artist separators", "Group albums by album artist", "Ignore \"The\", \"A\", \"An\" when sorting", "Use file name as title", "Hide website clutter in tags") +
         dh("Recent lists") + d("Most played covers", "\"Recently added\" covers", "\"Recently played\" covers") +
@@ -533,10 +545,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
     return buildList {
         add(general); add(homeLauncher); add(look); add(nowPlaying); add(playback); add(audio); add(headset); add(library)
         add(queuesResume); add(notif); add(lyrics); add(backup)
-        if (dev) {
-            if (leftovers.isNotEmpty()) add(SettingsPageDef("advanced", "Advanced", "Everything else", ic.Tune, leftovers))
-            add(menu)
-        }
+        if (dev && leftovers.isNotEmpty()) add(SettingsPageDef("advanced", "Advanced", "Everything else", ic.Tune, leftovers))
         add(help)
     }
 }
@@ -555,7 +564,7 @@ fun SettingsScreen(vm: MainViewModel) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
-            Text("Settings", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Settings"), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.headlineSmall)
         }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true, shape = CircleShape,
             placeholder = { Text("Search settings") }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
@@ -567,7 +576,7 @@ fun SettingsScreen(vm: MainViewModel) {
                         Icon(p.icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
                     }
                     Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                        Text(p.title, style = MaterialTheme.typography.bodyLarge)
+                        Text(tr(p.title), style = MaterialTheme.typography.bodyLarge)
                         Text(p.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -585,7 +594,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 if (hits.isEmpty()) item { Text("No settings match \"$query\"", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(hits.size) { i ->
                     val (p, pref) = hits[i]
-                    Text(p.title, Modifier.padding(start = 20.dp, top = 10.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(tr(p.title), Modifier.padding(start = 20.dp, top = 10.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     PrefRow(vm, pref)
                 }
             }
@@ -602,11 +611,12 @@ fun SettingsPageScreen(vm: MainViewModel, id: String) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
-            Text(page?.title ?: specialTitle(id), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tr(page?.title ?: specialTitle(id)), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         when {
             page != null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) { items(page.items.size) { i -> PrefRow(vm, page.items[i]) } }
             id == "tabs" -> TabsPage(vm, s)
+            id == "songmenu" -> SongMenuPage(vm, s)
             id == "excluded" -> ExcludedFoldersPage(vm, s)
             id == "hidden" -> HiddenSongsPage(vm)
             else -> Text("Unknown page", Modifier.padding(20.dp))
@@ -614,7 +624,7 @@ fun SettingsPageScreen(vm: MainViewModel, id: String) {
     }
 }
 
-private fun specialTitle(id: String) = when (id) { "tabs" -> "Library tabs"; "excluded" -> "Excluded folders"; "hidden" -> "Hidden songs"; else -> "Settings" }
+private fun specialTitle(id: String) = when (id) { "tabs" -> "Library tabs"; "songmenu" -> "Song menu"; "excluded" -> "Excluded folders"; "hidden" -> "Hidden songs"; else -> "Settings" }
 
 @Composable
 private fun PrefRow(vm: MainViewModel, p: Pref) {
@@ -622,11 +632,11 @@ private fun PrefRow(vm: MainViewModel, p: Pref) {
     when (p) {
         is PHeader -> {
             HorizontalDivider(Modifier.padding(top = 10.dp))
-            Text(p.title, Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = cs.primary)
+            Text(tr(p.title), Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = cs.primary)
         }
         is PSwitch -> Row(Modifier.fillMaxWidth().clickable(p.enabled) { p.set(!p.value) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(p.title, style = MaterialTheme.typography.bodyLarge, color = if (p.enabled) cs.onSurface else cs.onSurfaceVariant)
+                Text(tr(p.title), style = MaterialTheme.typography.bodyLarge, color = if (p.enabled) cs.onSurface else cs.onSurfaceVariant)
                 p.sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
             }
             Switch(p.value, p.set, enabled = p.enabled, modifier = Modifier.padding(start = 8.dp))
@@ -634,26 +644,26 @@ private fun PrefRow(vm: MainViewModel, p: Pref) {
         is PChoice -> Column(Modifier.fillMaxWidth().clickable(p.enabled) {
             vm.pick(MainViewModel.ChoiceSpec(p.title, p.options, p.selected, p.descriptions) { p.set(it) })
         }.padding(horizontal = 20.dp, vertical = 10.dp)) {
-            Text(p.title, style = MaterialTheme.typography.bodyLarge, color = if (p.enabled) cs.onSurface else cs.onSurfaceVariant)
+            Text(tr(p.title), style = MaterialTheme.typography.bodyLarge, color = if (p.enabled) cs.onSurface else cs.onSurfaceVariant)
             Text(p.options.getOrNull(p.selected) ?: "", style = MaterialTheme.typography.bodySmall, color = if (p.enabled) cs.primary else cs.onSurfaceVariant)
         }
         is PSlider -> {
             var v by remember(p.value) { mutableFloatStateOf(p.value) }
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
                 Row {
-                    Text(p.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = if (p.enabled) cs.onSurface else cs.onSurfaceVariant)
+                    Text(tr(p.title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = if (p.enabled) cs.onSurface else cs.onSurfaceVariant)
                     Text(p.valueText(v), style = MaterialTheme.typography.bodySmall, color = cs.primary)
                 }
                 Slider(v, { v = it }, valueRange = p.range, steps = p.steps, enabled = p.enabled, onValueChangeFinished = { p.set(v) })
             }
         }
         is PAction -> Column(Modifier.fillMaxWidth().clickable { p.run() }.padding(horizontal = 20.dp, vertical = 12.dp)) {
-            Text(p.title, style = MaterialTheme.typography.bodyLarge)
+            Text(tr(p.title), style = MaterialTheme.typography.bodyLarge)
             p.sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
         is PNav -> Row(Modifier.fillMaxWidth().clickable { vm.open(Screen.SettingsPage(p.page)) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(p.title, style = MaterialTheme.typography.bodyLarge)
+                Text(tr(p.title), style = MaterialTheme.typography.bodyLarge)
                 p.sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
             }
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
@@ -733,11 +743,13 @@ private fun ArtistSeparators(current: String, set: (String) -> Unit) {
 private fun TabsPage(vm: MainViewModel, s: AppSettings) {
     val order = s.libraryTabsOrdered()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val reorder = rememberReorderState()
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) {
         item { Text("Hold the grip on the right and slide to change the order. Switch off to hide a tab.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         itemsIndexed(order, key = { _, t -> t }) { i, tab ->
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.reorderItem(this, reorder, tab).fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 Switch(tab !in s.hiddenLibraryTabs, { v ->
                     vm.updateSettings { it.copy(hiddenLibraryTabs = if (v) it.hiddenLibraryTabs - tab else it.hiddenLibraryTabs + tab) }; vm.libraryPage = 0
                 })
@@ -745,7 +757,34 @@ private fun TabsPage(vm: MainViewModel, s: AppSettings) {
                 DragHandle(listState, i, order.lastIndex, { from, to ->
                     vm.updateSettings { st -> val l = st.libraryTabsOrdered().toMutableList(); if (from in l.indices && to in l.indices) { val x = l.removeAt(from); l.add(to, x) }; st.copy(libraryTabOrder = l) }
                     vm.libraryPage = 0
+                }, state = reorder, key = tab)
+            }
+        }
+    }
+}
+
+/** Song menu: one list. Switch an option on or off, and hold the grip to drag it into place. */
+@Composable
+private fun SongMenuPage(vm: MainViewModel, s: AppSettings) {
+    val order = songMenuOrdered(s.songMenuOrder)
+    val labels = SONG_MENU_ITEMS.toMap()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val reorder = rememberReorderState()
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) {
+        item { Text("Switch an option off to hide it from song menus. Hold the grip on the right and slide to change the order.",
+            Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        itemsIndexed(order, key = { _, id -> id }) { i, id ->
+            val on = if (id == "hide") s.showHideInMenu else id !in s.hiddenSongMenuItems
+            Row(Modifier.reorderItem(this, reorder, id).fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Switch(on, { v ->
+                    if (id == "hide") vm.updateSettings { it.copy(showHideInMenu = v) }
+                    else vm.updateSettings { it.copy(hiddenSongMenuItems = if (v) it.hiddenSongMenuItems - id else it.hiddenSongMenuItems + id) }
                 })
+                Text(labels[id] ?: id, Modifier.weight(1f).padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
+                DragHandle(listState, i, order.lastIndex, { from, to ->
+                    vm.updateSettings { st -> val l = songMenuOrdered(st.songMenuOrder).toMutableList(); if (from in l.indices && to in l.indices) { val x = l.removeAt(from); l.add(to, x) }; st.copy(songMenuOrder = l) }
+                }, state = reorder, key = id)
             }
         }
     }
