@@ -5,6 +5,7 @@ Newest first. Each batch is one set of uploads to GitHub.
 ## 0.4.0 (next upload)
 
 ### Latest additions
+- Fixed: switching Library tabs (especially ones far apart) could leave the page stuck half on one tab and half on another. The tab you tap is highlighted straight away, and the page always lands fully on it.
 - Queues page tidied: the queues are thin numbered rows (1, 2, 3…) in a small block at the top, so the songs start much higher; song rows are thinner too, so about ten fit on screen. Songs already played are faded.
 - The playing song in the queue is now a solid highlight with dark text (readable on any artwork colour), instead of a see-through tint with coloured text.
 - The Queues page has a back arrow and sweeps in from the side; going back sweeps it away to Now Playing.
