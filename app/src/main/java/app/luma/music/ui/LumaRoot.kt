@@ -89,9 +89,16 @@ private fun rootTransition(from: RootDest, to: RootDest, speed: Int = 1): androi
         from.tab == Tab.PLAYING && to.tab != Tab.PLAYING ->
             androidx.compose.animation.fadeIn(fade) togetherWith (androidx.compose.animation.slideOutVertically(spec) { it } + androidx.compose.animation.fadeOut(fade))
         else -> {
+            // Home ↔ Library: Google's "shared axis" motion: the old page drifts a little and fades out quickly,
+            // the new one drifts in and fades in. Smoother than sliding two whole pages, and it hides the moment
+            // the new page is being built.
             val right = (to.tab?.ordinal ?: 0) > (from.tab?.ordinal ?: 0)
             val sign = if (right) 1 else -1
-            (h { it * sign } + androidx.compose.animation.fadeIn(fade)) togetherWith (ho { -it * sign } + androidx.compose.animation.fadeOut(fade))
+            val axis = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+            (androidx.compose.animation.slideInHorizontally(axis) { it / 10 * sign } +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(210, delayMillis = 90, easing = androidx.compose.animation.core.LinearOutSlowInEasing))) togetherWith
+                (androidx.compose.animation.slideOutHorizontally(axis) { -it / 10 * sign } +
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90, easing = androidx.compose.animation.core.FastOutLinearInEasing)))
         }
     }.let { t ->
         // the sheet that moves must be drawn on top

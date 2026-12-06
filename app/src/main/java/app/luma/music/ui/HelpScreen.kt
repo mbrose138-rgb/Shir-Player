@@ -20,6 +20,8 @@ import app.luma.music.BuildConfig
 
 private val WHATS_NEW = listOf(
     "0.4" to listOf(
+        "Queues page tidied: numbered queue rows, thinner song rows, clearer playing song, sweep animation",
+        "Swipe from the first Library tab back to Home; smoother Home ↔ Library motion",
         "Much clearer sound when playing faster or slower: a music-quality speed and pitch engine",
         "Pitch slider under the speed, plus \"Pitch follows speed\" for the clearest sound when faster or slower",
         "Fixes from a full bug check: queue page taps, smoother swipe-down, song positions no longer wiped by quick skips, equaliser dragging, scans after changing reading settings",

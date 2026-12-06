@@ -1,5 +1,9 @@
 package app.luma.music.ui
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -135,8 +139,26 @@ fun LibraryScreen(vm: MainViewModel) {
                 }
             }
         }
+        // On the first tab, one more swipe towards the start goes back to Home
+        val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+        val homeAt = with(androidx.compose.ui.platform.LocalDensity.current) { 80.dp.toPx() }
         androidx.compose.foundation.pager.HorizontalPager(pager,
-            Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 8.dp)
+            Modifier.fillMaxSize().pointerInput(rtl) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val startPage = pager.currentPage
+                    var dx = 0f; var dy = 0f
+                    while (true) {
+                        val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        val d = ch.positionChange(); dx += d.x; dy += d.y
+                    }
+                    val towardsStart = if (rtl) dx < 0 else dx > 0
+                    if (startPage == 0 && !pager.canScrollBackward && towardsStart && kotlin.math.abs(dx) > homeAt && kotlin.math.abs(dx) > 2 * kotlin.math.abs(dy))
+                        vm.selectTab(Tab.HOME)
+                }
+            }.padding(start = 10.dp, end = 10.dp, top = 8.dp)
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(cs.surfaceContainerLow), beyondViewportPageCount = 1, key = { pages[it] }) { i ->
             val page = pages[i]
