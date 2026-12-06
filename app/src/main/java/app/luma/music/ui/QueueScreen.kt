@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -121,6 +122,10 @@ fun QueuesView(vm: MainViewModel) {
             Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
 
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) {
+            if (qItems.size > 1) item(key = "tip") { OneTimeTip(vm, listOf("queue_swipe" to "Swipe a song sideways to remove it, or drag its handle to move it")) }
+            if (qItems.isEmpty()) item(key = "empty") {
+                EmptyState(Icons.AutoMirrored.Rounded.QueueMusic, "The queue is empty", "Play a song, album or playlist and it lines up here.", button = "Shuffle all") { vm.shuffleAll() }
+            }
             itemsIndexed(qItems, key = { i, _ -> stableKeys[i] }) { i, r ->
                 val idx by androidx.compose.runtime.rememberUpdatedState(i)
                 val playing = i == s.index

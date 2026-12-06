@@ -218,6 +218,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     var scanning by mutableStateOf(false)
     var lastScan by mutableStateOf<ScanResult?>(null)
+
+    // ---------- welcome screens (first open) ----------
+    /** Shown on a fresh install until finished or skipped. Set by MainActivity once the real settings are read. */
+    var showWelcome by mutableStateOf(false)
+    var welcomeStep by mutableStateOf(0)
+    /** Music access (READ_MEDIA_AUDIO / storage) is allowed. */
+    var musicAccess by mutableStateOf(false)
+    /** Asks Android for music access (set by MainActivity). */
+    var askMusicAccess: () -> Unit = {}
+    /** Folders unticked on the welcome screen: left out of the library. */
+    val welcomeOff = androidx.compose.runtime.mutableStateListOf<String>()
+    fun finishWelcome() {
+        val off = welcomeOff.toList()
+        showWelcome = false
+        viewModelScope.launch {
+            c.settings.update { it.copy(onboardingDone = true, excludedFolders = it.excludedFolders + off) }
+            if (off.isNotEmpty()) rescan(show = false, full = true)
+        }
+    }
     var message by mutableStateOf<String?>(null)
     var undo by mutableStateOf<UndoItem?>(null)
     fun offerUndo(text: String, run: () -> Unit) { undo = UndoItem(text, run) }
@@ -251,15 +270,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Scans the library. Pressing Scan again while a scan is running doesn't restart it: it just reopens the
      * scanning page showing how far it has got. [show] = false for the quiet scan when the app opens.
+     * Scans you ask for read everything; the quiet ones only pick up new, changed and removed files.
      */
-    fun rescan(force: Boolean = false, show: Boolean = true) {
+    fun rescan(force: Boolean = false, show: Boolean = true, full: Boolean = show || force) {
+        // No music access yet (e.g. the welcome screens were skipped): ask for it first
+        if (!musicAccess) { askMusicAccess(); return }
         if (show) showScanSheet = true
         if (scanning) return
         viewModelScope.launch {
             scanning = true; scanProgress = 0 to 0
             if (force) c.scanner.forceRefresh()
             // Read settings fresh: at launch the cached StateFlow may still hold defaults (excluded folders etc.)
-            try { lastScan = c.scanner.scan(c.settings.flow.first()) { done, total -> scanProgress = done to total } }
+            try { lastScan = c.scanner.scan(c.settings.flow.first(), full) { done, total -> scanProgress = done to total } }
             catch (e: SecurityException) { message = "Storage permission needed to scan music" }
             scanning = false
         }
@@ -309,6 +331,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Tap on a song inside a list named [source]: that list becomes (or returns to) its own queue. */
     fun play(source: String, list: List<TrackEntity>, index: Int) = engine.playFrom(source, list, index)
     fun shuffle(source: String, list: List<TrackEntity>) = engine.playFrom(source, list, 0, shuffle = true)
+    /** Shuffle every song (used by the empty-screen buttons). */
+    fun shuffleAll() {
+        val all = library.value.map { it.track }
+        if (all.isEmpty()) { message = "No songs yet: scan for music first"; return }
+        shuffle("All songs", musicOnly(all))
+    }
     /** Audiobook mode: drops files longer than the set length (used by Shuffle all and mood shuffles). */
     fun musicOnly(list: List<TrackEntity>): List<TrackEntity> {
         val m = settings.value.audiobookMinutes
@@ -327,7 +355,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         c.db.tracks().setHidden(keys, true)
         offerUndo("${keys.size} hidden from library") { viewModelScope.launch { c.db.tracks().setHidden(keys, false) } }
     }
-    fun resetCounts(keys: List<String>) = viewModelScope.launch { c.db.stats().resetCounts(keys) }
+    fun resetCounts(keys: List<String>) = viewModelScope.launch {
+        val before = keys.mapNotNull { c.db.stats().get(it) }
+        c.db.stats().resetCounts(keys)
+        offerUndo(if (keys.size == 1) "Play count reset" else "Play counts reset for ${keys.size} songs") { viewModelScope.launch { c.db.stats().upsertAll(before) } }
+    }
 
     fun createPlaylist(name: String, tracks: List<TrackEntity>) = viewModelScope.launch {
         c.repo.createPlaylist(name, tracks); message = "Playlist \"$name\" created"
@@ -352,7 +384,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun renamePlaylist(id: Long, name: String) = viewModelScope.launch { c.db.playlists().rename(id, name, System.currentTimeMillis()) }
-    fun deletePlaylist(id: Long) = viewModelScope.launch { c.db.playlists().delete(id); c.db.playlists().clearItems(id) }
+    fun deletePlaylist(id: Long) = viewModelScope.launch {
+        val p = c.db.playlists().all().firstOrNull { it.id == id }
+        val items = c.db.playlists().items(id)
+        c.db.playlists().delete(id); c.db.playlists().clearItems(id)
+        // Undo puts it back with the same id, so Home pins and the start-up playlist still point at it
+        if (p != null) offerUndo("Playlist \"${p.name}\" deleted") { viewModelScope.launch {
+            c.db.playlists().insert(p); if (items.isNotEmpty()) c.db.playlists().insertItems(items)
+        } }
+    }
     fun removeFromPlaylist(id: Long, ordinal: Int) = viewModelScope.launch {
         val items = c.db.playlists().items(id).filter { it.ordinal != ordinal }
         c.repo.setPlaylistOrder(id, items)

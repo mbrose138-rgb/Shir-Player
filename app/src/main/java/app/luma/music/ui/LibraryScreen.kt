@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Category
@@ -183,10 +184,9 @@ fun <T : Enum<T>> SortHeader(count: String, options: List<T>, current: T, revers
 private fun EmptyLibrary(vm: MainViewModel) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         if (vm.scanning) { PixelLoading(caption = "Looking for music on this phone…"); return@Column }
-        Text("Your library is empty", style = MaterialTheme.typography.titleLarge)
-        Text("Scan this phone for music files. Nothing leaves the device.", textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
-        PillButton(if (vm.scanning) "Scanning…" else "Scan for music", Icons.Rounded.Refresh, true) { vm.rescan() }
+        EmptyState(Icons.Rounded.LibraryMusic, "Your library is empty",
+            "Scan this phone for music files. Songs in your Music and Download folders are found by themselves. Nothing leaves the device.",
+            button = "Scan for music") { vm.rescan() }
         vm.lastScan?.let { Text("Found ${it.found} songs", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall) }
     }
 }
@@ -196,6 +196,7 @@ private fun SongsPage(vm: MainViewModel, rows: List<TrackRow>) {
     val st by vm.settings.collectAsStateWithLifecycle()
     val sorted by vm.songsSorted.collectAsStateWithLifecycle()
     TrackList(vm, sorted, "All songs", quickSearch = false, header = {
+        if (rows.isNotEmpty()) item(key = "tip") { OneTimeTip(vm, listOf("select" to "Long-press a song to select several at once")) }
         item {
             SortHeader("${rows.size} songs", SongSort.entries, st.songSort, st.songSortReverse, { it.label() }, { o, r -> vm.updateSettings { it.copy(songSort = o, songSortReverse = r) } },
                 leading = { PillButton("Shuffle ${rows.size}", Icons.Rounded.Shuffle, false) { vm.shuffle("All songs", vm.musicOnly(sorted.map { it.track })) } })
@@ -515,6 +516,9 @@ private fun PlaylistsPage(vm: MainViewModel) {
         if (autoShown.isNotEmpty()) item { SectionLabel("Automatic") }
         items(autoShown) { (k, name, icon) -> FolderRow(name, "Updates by itself", icon) { vm.open(Screen.Detail(k, "", name)) } }
         item { SectionLabel("Your playlists") { TextButton({ creating = true }) { Icon(Icons.Rounded.Add, null); Text("New") } } }
+        if (playlists.isEmpty() && query.isBlank()) item(key = "no-playlists") {
+            EmptyState(Icons.AutoMirrored.Rounded.PlaylistPlay, "No playlists yet", "Make one with New, or add songs from their ⋮ menu.", button = "New playlist") { creating = true }
+        }
         items(listsShown, key = { it.id }) { p ->
             FolderRow(p.name, "${counts[p.id] ?: 0} songs", Icons.AutoMirrored.Rounded.PlaylistPlay) {
                 vm.open(Screen.Detail(ListKind.PLAYLIST, p.id.toString(), p.name))

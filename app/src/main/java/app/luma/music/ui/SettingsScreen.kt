@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
@@ -226,7 +227,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             PSwitch("Show play counts in song lists", "A small badge next to each song's menu button", s.showPlayCounts) { v -> u { it.copy(showPlayCounts = v) } },
             PSwitch("Shir Player lock screen", "Shows a Shir Player screen with artwork and controls over the lock screen while music plays", s.shirLockScreen) { v -> u { it.copy(shirLockScreen = v) } },
             PSwitch("Show tabs as icons", "Library tab bar uses icons; the selected tab also shows its name", s.tabsAsIcons) { v -> u { it.copy(tabsAsIcons = v) } },
-            PSwitch("Use as launcher", "Shir Player becomes the phone's home screen: clock on Home, an app dock, and the Home button always returns to Your Mix. After turning it on, choose Shir Player as the default home app", s.useAsLauncher) { v ->
+            PSwitch("Use as launcher", "Shir Player becomes the phone's home screen: a clock on Home, and the Home button always comes back here. After turning it on, choose Shir Player as the default home app", s.useAsLauncher) { v ->
                 Launcher.setEnabled(vm.getApplication<android.app.Application>(), v); u { it.copy(useAsLauncher = v) }
             },
             PAction("Default home app", "Open Android's setting to pick which app is the home screen") { Launcher.openHomeSettings(vm.getApplication<android.app.Application>()) },
@@ -353,6 +354,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
         )),
         SettingsPageDef("timers", "Transitions and sleep timer", "Fades between songs, sleep", Icons.Rounded.Timer, listOf(
             PSwitch("Fade between songs", "Fade out, then fade in the next song", s.fadeEnabled) { v -> u { it.copy(fadeEnabled = v) } },
+            PSwitch("Crossfade", "The next song starts while this one fades out. Off: fade out, then fade in", s.crossfade, s.fadeEnabled) { v -> u { it.copy(crossfade = v) } },
             PSlider("Fade length", { "%.1f s".format(it) }, s.fadeMs / 1000f, 0.5f..10f, enabled = s.fadeEnabled) { v -> u { it.copy(fadeMs = (v * 1000).toLong()) } },
             choice("Fade curve", s.fadeCurve, { if (it == FadeCurve.SMOOTH) "Smooth" else "Linear" }, enabled = s.fadeEnabled) { v -> u { it.copy(fadeCurve = v) } },
             PHeader("Sleep timer"),
@@ -398,7 +400,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
                 s.autoExportCsv) { v -> if (v && s.autoExportFolderUri.isEmpty()) launch.pickExportFolder() else { u { it.copy(autoExportCsv = v) }; vm.scheduleAutoExport(v) } },
             PAction("Change export folder", s.autoExportFolderUri.ifEmpty { "Not set" }) { launch.pickExportFolder() },
             PAction("Clear listening history", "Removes daily listening times; play counts stay") { vm.confirm("Clear listening history?") { vm.clearHistory() } },
-            PAction("Reset all play counts", "Can't be undone") { vm.confirm("Reset every play count?") { vm.resetAllCounts() } },
+            PAction("Reset all play counts", "You can undo it for a few seconds afterwards") { vm.confirm("Reset every play count?") { vm.resetAllCounts() } },
         )),
         SettingsPageDef("backup", "Backup and restore", "Shir Player backup, Musicolet import", Icons.Rounded.Backup, listOf(
             PAction("Back up now", "Settings, stats, history, playlists, queues, notes, lyrics, equaliser") { launch.backup() },
@@ -406,7 +408,11 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             PHeader("Automatic backup"),
             choice("Back up automatically", s.autoBackup, { when (it) { AutoBackup.OFF -> "Off"; AutoBackup.DAILY -> "Every day"; AutoBackup.WEEKLY -> "Every week" } }) { v ->
                 if (v != AutoBackup.OFF && s.autoBackupFolderUri.isEmpty()) launch.pickBackupFolder() else { u { it.copy(autoBackup = v) }; vm.scheduleAutoBackup(v) } },
-            PAction("Automatic backup folder", s.autoBackupFolderUri.ifEmpty { "Not set · the newest 5 backups are kept" }) { launch.pickBackupFolder() },
+            PAction("Automatic backup folder", if (s.autoBackupFolderUri.isEmpty()) "Not set · the newest 5 backups are kept"
+                else (android.net.Uri.decode(s.autoBackupFolderUri).substringAfterLast(':').ifEmpty { "Chosen folder" }) + " · the newest 5 backups are kept") { launch.pickBackupFolder() },
+            PAction("Last automatic backup", if (s.lastAutoBackupAt == 0L) "None yet" else java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(s.lastAutoBackupAt)) + " · tap to back up now") {
+                if (s.autoBackupFolderUri.isEmpty()) launch.pickBackupFolder() else { app.luma.music.work.AutoBackupWorker.runNow(ctx); vm.message = "Backing up to the folder…" }
+            },
             PAction("Import from Musicolet", "Play counts, positions, queues, playlists, favourites, notes") { vm.open(Screen.Import) },
         )),
         SettingsPageDef("help", "Help and info", "Version ${BuildConfig.VERSION_NAME} · by RoseStudios", Icons.AutoMirrored.Rounded.HelpOutline, listOf(
@@ -433,6 +439,28 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
         }),
     )
     return arrangeLikeMusicolet(raw, forceAll || s.developerMode)
+}
+
+/** Never touched by "Reset": switching these back would surprise people (or hide the reset button itself). */
+private val NO_RESET = setOf("Developer mode", "Language", "Use as launcher")
+
+/**
+ * Puts every switch, choice and slider in [items] back to its default. [defaults] is the same settings built
+ * from a fresh AppSettings(), so each option's default is matched by its title. Returns how many changed.
+ */
+private fun resetPrefs(items: List<Pref>, defaults: List<Pref>): Int {
+    val def = defaults.associateBy { it.title }
+    var n = 0
+    items.forEach { p ->
+        if (p.title in NO_RESET) return@forEach
+        when (val d = def[p.title]) {
+            is PSwitch -> if (p is PSwitch && p.value != d.value) { p.set(d.value); n++ }
+            is PChoice -> if (p is PChoice && d.selected >= 0 && p.selected != d.selected) { p.set(d.selected); n++ }
+            is PSlider -> if (p is PSlider && p.value != d.value) { p.set(d.value); n++ }
+            else -> {}
+        }
+    }
+    return n
 }
 
 /** Pages hidden from the main list (reached from inside other pages). */
@@ -483,16 +511,15 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         PHeader("Tabs") + pick("Show tabs as icons", "Library tabs", "Screen animations") +
         (if (dev) listOf(PHeader("Menus"), PNav("Song menu", "Switch options on or off and drag them into order", "songmenu")) else emptyList()))
 
-    val nowPlaying = SettingsPageDef("nowplaying", "Now Playing", "Artwork tap, gestures, skip buttons, lock screen", ic.PlayCircle,
+    val nowPlaying = SettingsPageDef("nowplaying", "Now Playing", "Artwork tap, gestures, skip buttons", ic.PlayCircle,
         listOf<Pref>(PHeader("Artwork and gestures")) + pick("When I tap the artwork", "Swipe down to close the player", "Swipe the artwork to change song",
             "Vibrate on play, skip and long press") +
         PHeader("Skip buttons") + pick("Skip buttons in player (rewind / forward)", "Only show for songs longer than") +
-        d("Hold previous / next to rewind / fast-forward", "\"Save queue as playlist\" in the player menu", "Player buttons bar", "Keep screen on in player", "Volume slider in player") +
-        PHeader("Lock screen") + pick("Shir Player lock screen", "Large lock screen buttons", "Test the Shir Player lock screen"))
+        d("Hold previous / next to rewind / fast-forward", "\"Save queue as playlist\" in the player menu", "Player buttons bar", "Keep screen on in player", "Volume slider in player"))
 
     val playback = SettingsPageDef("playback", "Playback", "Speed, fades, sleep timer" + if (dev) ", buttons, shuffle" else "", ic.PlayCircle,
         listOf<Pref>(PHeader("Speed")) + pick("Speed control") +
-        PHeader("Between songs") + pick("Fade between songs") + d("Fade length", "Fade curve", "Fade on play and pause", "Pause after each song", "Skip silence") +
+        PHeader("Between songs") + pick("Fade between songs", "Crossfade") + d("Fade length", "Fade curve", "Fade on play and pause", "Pause after each song", "Skip silence") +
         PHeader("Sleep timer") + pick("Fade out at the end", "Let the last song finish") +
         dh("Buttons") + d("Previous button restarts the song after", "Headphone and car next/previous buttons", "Fast-forward step", "Rewind step", "Repeat button") +
         dh("Shuffle") + d("Shuffle by", "Shuffle only songs below the current one"))
@@ -526,8 +553,9 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         dh("Queues") + d("A new queue for each folder, album, artist or playlist", "When a queue with that name already exists", "Queues to keep",
             "Continue other queues from where they left off", "Reshuffle a queue when it ends", "Allow the same song twice in a queue"))
 
-    val notif = SettingsPageDef("notification", "Notification and widgets", "Notification buttons" + if (dev) ", widget look" else "", ic.Notifications,
-        listOf<Pref>(PHeader("Notification")) + pick("Notification button 1", "Notification button 2", "Notification button 3") +
+    val notif = SettingsPageDef("notification", "Notification and lock screen", "Notification buttons, lock screen" + if (dev) ", widgets" else "", ic.Notifications,
+        listOf<Pref>(PHeader("Lock screen")) + pick("Shir Player lock screen", "Large lock screen buttons", "Test the Shir Player lock screen") +
+        PHeader("Notification") + pick("Notification button 1", "Notification button 2", "Notification button 3") +
         d("Notification background", "Close button", "Share artwork with the system") +
         dh("Home screen widgets") + d("Widget theme", "Widget background", "Show artwork in widgets", "Widget help"))
 
@@ -535,7 +563,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
 
     val backup = SettingsPageDef("backup", "Backup and restore", "Back up, restore, automatic backup", ic.Backup,
         pick("Back up now", "Restore from a backup") +
-        PHeader("Automatic backup") + pick("Back up automatically", "Automatic backup folder") +
+        PHeader("Automatic backup") + pick("Back up automatically", "Automatic backup folder", "Last automatic backup") +
         dh("Statistics") + d("Export most played songs (CSV)", "Export most played artists (CSV)", "Export CSV automatically",
             "Change export folder", "Clear listening history", "Reset all play counts") +
         dh("Playlists") + d("Import a playlist (.m3u)", "Export a playlist (.m3u8)", "Skip songs already in the playlist"))
@@ -544,8 +572,14 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
     val menu = raw.first { it.id == "menu" }
     val help = raw.first { it.id == "help" }
     return buildList {
-        add(general); add(homeLauncher); add(look); add(nowPlaying); add(playback); add(audio); add(headset); add(library)
-        add(queuesResume); add(notif); add(lyrics); add(backup)
+        add(general); add(homeLauncher); add(look); add(nowPlaying)
+        if (dev) { add(playback); add(audio); add(headset) }
+        // Everyday settings: one "Sound and playback" page instead of four short ones
+        else add(SettingsPageDef("sound", "Sound and playback", "Speed, fades, sleep timer, equaliser, headphones, resume", ic.PlayCircle,
+            playback.items + PHeader("Equaliser") + audio.items + headset.items + queuesResume.items))
+        add(library)
+        if (dev) add(queuesResume)
+        add(notif); add(lyrics); add(backup)
         if (dev && leftovers.isNotEmpty()) add(SettingsPageDef("advanced", "Advanced", "Everything else", ic.Tune, leftovers))
         add(help)
     }
@@ -568,7 +602,7 @@ fun SettingsScreen(vm: MainViewModel) {
             Text(tr("Settings"), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.headlineSmall)
         }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true, shape = CircleShape,
-            placeholder = { Text("Search settings") }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
+            placeholder = { Text(tr("Search settings")) }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
         if (query.isBlank()) LazyColumn(Modifier.fillMaxSize().padding(top = 6.dp), contentPadding = ListBottomPadding) {
             items(pages.filter { it.id !in HIDDEN_PAGES }, key = { it.id }) { p ->
                 Row(Modifier.fillMaxWidth().clickable { if (p.id == "help") vm.open(Screen.Help) else vm.open(Screen.SettingsPage(p.id)) }
@@ -578,9 +612,22 @@ fun SettingsScreen(vm: MainViewModel) {
                     }
                     Column(Modifier.weight(1f).padding(start = 16.dp)) {
                         Text(tr(p.title), style = MaterialTheme.typography.bodyLarge)
-                        Text(p.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(tr(p.summary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+            }
+            item(key = "reset-all") {
+                val defaults = buildPages(vm, AppSettings(), launch, forceAll = true).flatMap { it.items }
+                TextButton({
+                    vm.confirm("Reset all settings? Your music, playlists, play counts and history stay") {
+                        resetPrefs(allPages.flatMap { it.items }, defaults)
+                        val d = AppSettings()
+                        vm.updateSettings { it.copy(hiddenSongMenuItems = d.hiddenSongMenuItems, songMenuOrder = d.songMenuOrder, colorTheme = d.colorTheme,
+                            artistSeparators = d.artistSeparators, hiddenLibraryTabs = d.hiddenLibraryTabs, libraryTabOrder = d.libraryTabOrder,
+                            homeOrder = d.homeOrder, homeHidden = d.homeHidden) }
+                        vm.message = "Settings reset"
+                    }
+                }, Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(tr("Reset all settings"), color = MaterialTheme.colorScheme.error) }
             }
             item(key = "quick-backup") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -615,7 +662,22 @@ fun SettingsPageScreen(vm: MainViewModel, id: String) {
             Text(tr(page?.title ?: specialTitle(id)), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         when {
-            page != null -> LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) { items(page.items.size) { i -> PrefRow(vm, page.items[i]) } }
+            page != null -> {
+                val defaults = buildPages(vm, AppSettings(), launch, forceAll = true).flatMap { it.items }
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+                    items(page.items.size) { i -> PrefRow(vm, page.items[i]) }
+                    if (page.id != "help") item(key = "reset-page") {
+                        TextButton({
+                            vm.confirm("Reset \"${tr(page.title)}\" to the default settings?") {
+                                val n = resetPrefs(page.items, defaults)
+                                vm.message = if (n == 0) "Already on the default settings" else "Reset $n settings"
+                            }
+                        }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Icon(Icons.Rounded.Restore, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(tr("Reset this page"))
+                        }
+                    }
+                }
+            }
             id == "tabs" -> TabsPage(vm, s)
             id == "songmenu" -> SongMenuPage(vm, s)
             id == "excluded" -> ExcludedFoldersPage(vm, s)
@@ -638,7 +700,7 @@ private fun PrefRow(vm: MainViewModel, p: Pref) {
         is PSwitch -> Row(Modifier.fillMaxWidth().clickable(p.enabled) { p.set(!p.value) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(tr(p.title), style = MaterialTheme.typography.bodyLarge, color = if (p.enabled) cs.onSurface else cs.onSurfaceVariant)
-                p.sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
+                p.sub?.let { Text(tr(it), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
             }
             Switch(p.value, p.set, enabled = p.enabled, modifier = Modifier.padding(start = 8.dp))
         }
@@ -646,7 +708,7 @@ private fun PrefRow(vm: MainViewModel, p: Pref) {
             vm.pick(MainViewModel.ChoiceSpec(p.title, p.options, p.selected, p.descriptions) { p.set(it) })
         }.padding(horizontal = 20.dp, vertical = 10.dp)) {
             Text(tr(p.title), style = MaterialTheme.typography.bodyLarge, color = if (p.enabled) cs.onSurface else cs.onSurfaceVariant)
-            Text(p.options.getOrNull(p.selected) ?: "", style = MaterialTheme.typography.bodySmall, color = if (p.enabled) cs.primary else cs.onSurfaceVariant)
+            Text(tr(p.options.getOrNull(p.selected) ?: ""), style = MaterialTheme.typography.bodySmall, color = if (p.enabled) cs.primary else cs.onSurfaceVariant)
         }
         is PSlider -> {
             var v by remember(p.value) { mutableFloatStateOf(p.value) }
@@ -660,12 +722,12 @@ private fun PrefRow(vm: MainViewModel, p: Pref) {
         }
         is PAction -> Column(Modifier.fillMaxWidth().clickable { p.run() }.padding(horizontal = 20.dp, vertical = 12.dp)) {
             Text(tr(p.title), style = MaterialTheme.typography.bodyLarge)
-            p.sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            p.sub?.let { Text(tr(it), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
         is PNav -> Row(Modifier.fillMaxWidth().clickable { vm.open(Screen.SettingsPage(p.page)) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(tr(p.title), style = MaterialTheme.typography.bodyLarge)
-                p.sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
+                p.sub?.let { Text(tr(it), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
             }
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
         }
@@ -681,7 +743,7 @@ fun ChoiceScreen(vm: MainViewModel) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
-            Text(spec.title, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(tr(spec.title), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
             itemsIndexed(spec.options) { i, o ->
@@ -689,8 +751,8 @@ fun ChoiceScreen(vm: MainViewModel) {
                 Row(Modifier.fillMaxWidth().clickable(onClick = choose).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(i == spec.selected, onClick = choose)
                     Column(Modifier.padding(start = 4.dp)) {
-                        Text(o, style = MaterialTheme.typography.bodyLarge)
-                        spec.descriptions.getOrNull(i)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        Text(tr(o), style = MaterialTheme.typography.bodyLarge)
+                        spec.descriptions.getOrNull(i)?.let { Text(tr(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
             }
@@ -822,7 +884,7 @@ private fun ExcludedFoldersPage(vm: MainViewModel, s: AppSettings) {
 private fun HiddenSongsPage(vm: MainViewModel) {
     val hidden by vm.hiddenSongs.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
-        if (hidden.isEmpty()) item { Text("No hidden songs", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (hidden.isEmpty()) item { EmptyState(Icons.Rounded.VisibilityOff, "No hidden songs", "Songs you hide from the library appear here, so you can bring them back.") }
         else item { TextButton({ vm.unhide(hidden.map { it.key }) }, Modifier.padding(horizontal = 12.dp)) { Text("Show all ${hidden.size} again") } }
         items(hidden, key = { it.key }) { t ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

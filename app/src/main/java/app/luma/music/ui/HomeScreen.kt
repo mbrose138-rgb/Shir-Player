@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Folder
@@ -195,11 +196,12 @@ fun HomeScreen(vm: MainViewModel) {
                 }
             }
         }
+        if (rows.isNotEmpty() && !homeSt.homeLayoutLocked) item(key = "tip") {
+            OneTimeTip(vm, listOf("home_edit" to "Long-press a section title to hide it or move it. Pin albums and playlists from their ⋮ menu"))
+        }
         if (rows.isEmpty()) item(key = "empty") {
-            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Your library is empty", style = MaterialTheme.typography.titleMedium)
-                TextButton({ vm.rescan() }) { Text("Scan for music") }
-            }
+            if (vm.scanning) PixelLoading(Modifier.fillMaxWidth().padding(top = 40.dp), caption = tr("Looking for music on this phone…"))
+            else EmptyState(Icons.Rounded.LibraryMusic, "Your library is empty", "Scan this phone and your songs, albums and mixes appear here.", button = "Scan for music") { vm.rescan() }
         }
         if (rows.isNotEmpty()) for (id in order) when (id) {
             "stats_line" -> if (todayEvents.isNotEmpty()) item(key = id) {

@@ -112,7 +112,7 @@ fun TagEditorScreen(vm: MainViewModel) {
                     }
                     saving = 0
                     vm.message = if (failed.isEmpty()) "Saved ${tracks.size} songs" else "${failed.size} failed: ${failed.values.first()}"
-                    vm.rescan(show = false); vm.lyricsVersion++; vm.back()
+                    vm.rescan(show = false, full = true); vm.lyricsVersion++; vm.back()
                 }
             }
         }

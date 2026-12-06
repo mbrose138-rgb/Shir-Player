@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +85,8 @@ fun TrackList(
     quickSearch: Boolean = true,
     /** Playlists: show a drag handle on each row to move songs. */
     onReorder: ((from: Int, to: Int) -> Unit)? = null,
+    /** Shown when the list has no songs at all. */
+    empty: (@Composable () -> Unit)? = null,
 ) {
     val now by vm.nowBrief.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -113,6 +116,9 @@ fun TrackList(
             if (quickSearch && rows.isNotEmpty()) item(key = "quicksearch") { ListSearch(query, { query = it }, "Search ${rows.size} songs") }
             header()
             if (shown.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
+            if (rows.isEmpty()) item(key = "empty") {
+                if (empty != null) empty() else EmptyState(Icons.Rounded.MusicNote, "No songs here", "Songs that belong here will show up by themselves.")
+            }
             itemsIndexed(shown, key = { i, _ -> rowKeys[i] }, contentType = { _, _ -> "song" }) { i, r ->
                 val sel = r.track.key in vm.selection
                 val canDrag = onReorder != null && query.isBlank() && !selecting

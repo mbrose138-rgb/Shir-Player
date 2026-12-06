@@ -86,10 +86,25 @@ fun MainViewModel.shareSummary(periodLabel: String, songs: List<Pair<String, Int
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
-fun MainViewModel.resetAllCounts() = viewModelScope.launch { c.db.stats().resetAllCounts(); message = "All play counts reset" }
-fun MainViewModel.clearHistory() = viewModelScope.launch { c.db.stats().clearEvents(); message = "Listening history cleared" }
+// Each of these keeps a copy for a few seconds so the Undo bar can put everything back.
+fun MainViewModel.resetAllCounts() = viewModelScope.launch {
+    val before = c.db.stats().all()
+    c.db.stats().resetAllCounts()
+    offerUndo("All play counts reset") { viewModelScope.launch { c.db.stats().upsertAll(before) } }
+}
+fun MainViewModel.clearHistory() = viewModelScope.launch {
+    val before = c.db.stats().allEvents()
+    c.db.stats().clearEvents()
+    offerUndo("Listening history cleared") { viewModelScope.launch { c.db.stats().insertEvents(before) } }
+}
 fun MainViewModel.clearHistoryFor(keys: List<String>) = viewModelScope.launch {
-    c.db.stats().clearEventsFor(keys); c.db.stats().resetCounts(keys); message = "History cleared for ${keys.size} songs"
+    val set = keys.toSet()
+    val events = c.db.stats().allEvents().filter { it.key in set }
+    val stats = keys.mapNotNull { c.db.stats().get(it) }
+    c.db.stats().clearEventsFor(keys); c.db.stats().resetCounts(keys)
+    offerUndo(if (keys.size == 1) "History cleared" else "History cleared for ${keys.size} songs") { viewModelScope.launch {
+        if (events.isNotEmpty()) c.db.stats().insertEvents(events); c.db.stats().upsertAll(stats)
+    } }
 }
 fun MainViewModel.unhide(keys: List<String>) = viewModelScope.launch { c.db.tracks().setHidden(keys, false) }
 

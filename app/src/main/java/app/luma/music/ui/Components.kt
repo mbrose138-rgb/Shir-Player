@@ -27,6 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.DriveFileMove
@@ -197,7 +200,10 @@ fun TrackRowItem(
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(row.track.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyLarge, color = if (playing) cs.primary else cs.onSurface)
-            Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            if (row.track.key in style.broken) Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(14.dp), tint = cs.error)
+                Text(" " + tr("Couldn't be played last time"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = cs.error)
+            } else Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
         if (playing && !selectionMode) PlayingBars(cs.primary, Modifier.padding(end = 4.dp), moving)
@@ -210,8 +216,47 @@ fun TrackRowItem(
     }
 }
 
+/**
+ * One-time tips: shows the first tip in [tips] (id to text) that hasn't been closed yet. Closing it with ✕
+ * means it never comes back. Nothing shows during the welcome screens.
+ */
+@Composable
+fun OneTimeTip(vm: MainViewModel, tips: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    val st by vm.settings.collectAsStateWithLifecycle()
+    if (!st.onboardingDone || vm.showWelcome) return
+    val (id, text) = tips.firstOrNull { it.first !in st.tipsSeen } ?: return
+    val cs = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(16.dp), color = cs.primaryContainer, contentColor = cs.onPrimaryContainer,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Row(Modifier.padding(start = 12.dp, end = 2.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp))
+            Text(tr(text), Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+            IconButton({ vm.updateSettings { it.copy(tipsSeen = it.tipsSeen + id) } }, Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.Close, tr("Got it"), Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/** A friendly empty screen: an icon in a soft circle, a heading, a line of help and (optionally) a button. */
+@Composable
+fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier, button: String? = null, onButton: () -> Unit = {}) {
+    val cs = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(76.dp).clip(CircleShape).background(cs.secondaryContainer), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(36.dp), tint = cs.onSecondaryContainer)
+        }
+        Text(tr(title), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(tr(body), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (button != null) androidx.compose.material3.FilledTonalButton(onButton, Modifier.padding(top = 18.dp)) { Text(tr(button)) }
+    }
+}
+
 /** List appearance from settings, provided by LumaRoot. */
-data class ListStyle(val showArt: Boolean = true, val compact: Boolean = false, val haptics: Boolean = true, val showPlays: Boolean = true, val cards: Boolean = false)
+data class ListStyle(val showArt: Boolean = true, val compact: Boolean = false, val haptics: Boolean = true, val showPlays: Boolean = true, val cards: Boolean = false,
+                     /** Songs that failed to play: shown with a warning mark. */
+                     val broken: Set<String> = emptySet())
 val LocalListStyle = androidx.compose.runtime.staticCompositionLocalOf { ListStyle() }
 
 /** Small list/grid switch shown in the header row of Albums and Artists. */
@@ -441,10 +486,46 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: (@Compos
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun CircleIconButton(icon: ImageVector, desc: String, container: Color = MaterialTheme.colorScheme.surfaceVariant,
                      tint: Color = MaterialTheme.colorScheme.onSurface, size: Dp = 36.dp, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = container, modifier = Modifier.size(size)) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, desc, tint = tint, modifier = Modifier.size(size * 0.55f)) }
+    // Hold the button to see its name (Google-style label)
+    var label by remember { mutableStateOf(false) }
+    val view = androidx.compose.ui.platform.LocalView.current
+    Surface(shape = CircleShape, color = container, modifier = Modifier.size(size)) {
+        Box(Modifier.fillMaxSize().combinedClickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick,
+            onLongClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); label = true }),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, tr(desc), tint = tint, modifier = Modifier.size(size * 0.55f))
+            if (label) IconLabel(desc, size) { label = false }
+        }
+    }
+}
+
+/** An icon-only button that shows its name when held (Now Playing top bar, mini player). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun LabeledIconButton(icon: ImageVector, desc: String, tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 24.dp, size: Dp = 48.dp, onClick: () -> Unit) {
+    var label by remember { mutableStateOf(false) }
+    val view = androidx.compose.ui.platform.LocalView.current
+    Box(modifier.size(size).clip(CircleShape).combinedClickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick,
+        onLongClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); label = true }),
+        contentAlignment = Alignment.Center) {
+        Icon(icon, tr(desc), tint = tint, modifier = Modifier.size(iconSize))
+        if (label) IconLabel(desc, size) { label = false }
+    }
+}
+
+/** The small dark label under a held icon button; goes away by itself after a moment. */
+@Composable
+fun IconLabel(text: String, below: Dp, onDone: () -> Unit) {
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); onDone() }
+    val y = with(LocalDensity.current) { (below + 6.dp).roundToPx() }
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.ui.window.Popup(alignment = Alignment.TopCenter, offset = androidx.compose.ui.unit.IntOffset(0, y), onDismissRequest = onDone) {
+        Surface(shape = RoundedCornerShape(8.dp), color = cs.inverseSurface, contentColor = cs.inverseOnSurface) {
+            Text(tr(text), Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+        }
     }
 }
 

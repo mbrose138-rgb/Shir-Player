@@ -103,6 +103,8 @@ private fun rootTransition(from: RootDest, to: RootDest, speed: Int = 1): androi
 
 @Composable
 fun LumaRoot(vm: MainViewModel) {
+    // First open: the welcome screens come before anything else
+    if (vm.showWelcome) { WelcomeScreen(vm); return }
     val ctx = LocalContext.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val now by vm.nowBrief.collectAsStateWithLifecycle()
@@ -164,7 +166,7 @@ fun LumaRoot(vm: MainViewModel) {
     val preview by vm.engine.preview.collectAsStateWithLifecycle()
 
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalListStyle provides ListStyle(settings.showArtworkInLists, settings.compactRows, settings.hapticFeedback, settings.showPlayCounts, settings.songCards),
+        LocalListStyle provides ListStyle(settings.showArtworkInLists, settings.compactRows, settings.hapticFeedback, settings.showPlayCounts, settings.songCards, settings.brokenKeys),
         androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
     ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).graphicsLayer {
@@ -213,7 +215,12 @@ fun LumaRoot(vm: MainViewModel) {
                 visible = !onPlayer && now.key != null,
                 enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(300)) { it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
                 exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(300)) { it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
-            ) { MiniPlayer(vm) }
+            ) {
+                Column {
+                    OneTimeTip(vm, listOf("mini_swipe" to "Swipe the mini player left or right to change song, or up to open it"), Modifier.padding(bottom = 4.dp))
+                    MiniPlayer(vm)
+                }
+            }
             vm.undo?.let { u -> UndoBar(u) { vm.undo = null } }
         }
     }
@@ -382,11 +389,13 @@ fun TopNavBar(vm: MainViewModel) {
 @Composable
 private fun BarIcon(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val ctx = LocalContext.current
+    val view = LocalView.current
+    var showLabel by remember { mutableStateOf(false) }
     Box(Modifier.size(36.dp).clip(CircleShape).background(if (on) cs.primary else androidx.compose.ui.graphics.Color.Transparent)
-        .combinedClickable(onClick = onClick, onLongClick = { android.widget.Toast.makeText(ctx, tr(label), android.widget.Toast.LENGTH_SHORT).show() }),
+        .combinedClickable(onClick = onClick, onLongClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); showLabel = true }),
         contentAlignment = Alignment.Center) {
         Icon(icon, tr(label), Modifier.size(20.dp), tint = if (on) cs.onPrimary else cs.onSurfaceVariant)
+        if (showLabel) IconLabel(label, 36.dp) { showLabel = false }
     }
 }
 

@@ -20,6 +20,20 @@ import app.luma.music.BuildConfig
 
 private val WHATS_NEW = listOf(
     "0.4" to listOf(
+        "Welcome screens on first open: allow music access, untick folders you don't want, pick a theme and language",
+        "Friendly empty screens with a button: empty playlists, favourites, queue, library, hidden songs; 'Tap here to shuffle all' when nothing is playing",
+        "One-time tips for hidden gestures (close them with ✕ and they never come back)",
+        "Hold any icon button to see its name",
+        "Simpler settings: Playback, Audio, Headphones and Resume become one 'Sound and playback' page; lock screen moves to 'Notification and lock screen' (developer mode keeps them separate)",
+        "'Reset this page' at the bottom of every settings page, and 'Reset all settings' (music, playlists and play counts stay)",
+        "Setting descriptions translated into Hebrew, Yiddish, French and Spanish",
+        "Mini player: swipe left or right to change song, swipe up to open",
+        "Undo after deleting a playlist, clearing history or resetting play counts",
+        "Automatic backup shows when it last ran; tap it to back up now",
+        "Quicker scans: the scan when the app opens only reads new and changed files; Rescan from Settings or Library still reads everything",
+        "Songs that can't be played are skipped with a message; missing files leave the library and damaged ones get a warning mark",
+        "Less battery with the screen off, and capped artwork caches",
+        "True crossfade: Settings → Sound and playback → Crossfade (the next song starts while this one fades out)",
         "Now Playing ⋮ tidied: Share picture removed; Save queue as playlist is a developer option, off by default",
         "Now Playing redesigned in Google's style: close arrow, 'Playing from', ⋮; bigger artwork; heart beside the title; big pill play button",
         "−10 / +10 skip buttons beside the controls: hold one to set the jump with a slider or turn them off",

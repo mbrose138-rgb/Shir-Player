@@ -3,6 +3,7 @@ package app.luma.music.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +88,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,11 +108,30 @@ fun MiniPlayer(vm: MainViewModel, modifier: Modifier = Modifier) {
     val view = androidx.compose.ui.platform.LocalView.current
     val t = s.track ?: return
     val pc = rememberPlayerColors(t.art(), settings.artworkTintedPlayer)
+    // Swipe left / right to change song, swipe up to open Now Playing
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    var dx by remember { mutableFloatStateOf(0f) }
+    var dy by remember { mutableFloatStateOf(0f) }
+    val slide by androidx.compose.animation.core.animateFloatAsState(dx, label = "miniSlide")
+    val limit = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
     Surface(
         onClick = { vm.playerOpen = true }, shape = RoundedCornerShape(18.dp), color = pc.background,
-        modifier = modifier.fillMaxWidth().height(56.dp),
+        modifier = modifier.fillMaxWidth().height(56.dp).pointerInput(rtl) {
+            detectDragGestures(
+                onDragStart = { dx = 0f; dy = 0f },
+                onDragCancel = { dx = 0f; dy = 0f },
+                onDragEnd = {
+                    val forward = if (rtl) dx > 0 else dx < 0
+                    when {
+                        -dy > limit && -dy > kotlin.math.abs(dx) -> vm.playerOpen = true
+                        kotlin.math.abs(dx) > limit -> { miniBuzz(view, vm); if (forward) vm.engine.next() else vm.engine.previous() }
+                    }
+                    dx = 0f; dy = 0f
+                },
+            ) { change, drag -> change.consume(); dx += drag.x; dy += drag.y }
+        },
     ) {
-        Box {
+        Box(Modifier.graphicsLayer { translationX = slide * 0.5f; alpha = 1f - (kotlin.math.abs(slide) / (limit * 4)).coerceIn(0f, 0.5f) }) {
             Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(t.art(), size = 40.dp, shape = CircleShape)
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
@@ -119,7 +140,7 @@ fun MiniPlayer(vm: MainViewModel, modifier: Modifier = Modifier) {
                 }
                 CircleIconButton(if (s.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play/pause",
                     container = pc.onBackground, tint = pc.background, size = 40.dp) { miniBuzz(view, vm); vm.engine.togglePlay() }
-                IconButton(onClick = { miniBuzz(view, vm); vm.engine.next() }, Modifier.size(40.dp)) { Icon(Icons.Rounded.SkipNext, "Next", tint = pc.onBackground) }
+                LabeledIconButton(Icons.Rounded.SkipNext, "Next", pc.onBackground, size = 40.dp) { miniBuzz(view, vm); vm.engine.next() }
             }
             val frac = if (s.durationMs > 0) s.positionMs / s.durationMs.toFloat() else 0f
             Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 18.dp).fillMaxWidth(frac.coerceIn(0f, 1f)).height(2.dp).background(pc.onBackground.copy(alpha = 0.6f)))
@@ -203,14 +224,18 @@ fun NowPlayingScreen(vm: MainViewModel) {
     ) {
         // Top: close, where it's playing from (tap for queues), more
         Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 2.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ vm.playerOpen = false }) { Icon(Icons.Rounded.KeyboardArrowDown, "Close", tint = fg, modifier = Modifier.size(28.dp)) }
+            LabeledIconButton(Icons.Rounded.KeyboardArrowDown, "Close", fg, iconSize = 28.dp) { vm.playerOpen = false }
             Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { vm.showQueues = true }.padding(vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(tr("PLAYING FROM"), color = muted, style = MaterialTheme.typography.labelSmall, letterSpacing = 0.8.sp)
                 Text("$qName · ${s.index + 1}/${s.count}", color = fg, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = fg) }
+            LabeledIconButton(Icons.Rounded.MoreVert, "More options", fg) { menu = true }
         }
+        if (t != null) OneTimeTip(vm, listOfNotNull(
+            "art_hold" to "Hold the artwork to choose what tapping it does",
+            if (showFfRw) "skip_hold" to "Hold −10 or +10 to change how far they jump, or turn them off" else null,
+        ))
         if (zoomArt && t != null) ArtZoomDialog(t) { zoomArt = false }
         if (showLyrics) {
             LyricsPanel(vm, fg, muted, Modifier.weight(1f).fillMaxWidth())
@@ -244,9 +269,12 @@ fun NowPlayingScreen(vm: MainViewModel) {
                     modifier = Modifier.clickable(enabled = t != null && t.album.isNotEmpty()) {
                         t?.let { vm.open(Screen.Detail(ListKind.ALBUM, MainViewModel.albumKey(it), it.album)) }
                     })
-                Text(t?.artist?.ifEmpty { tr("Unknown artist") } ?: "", color = muted, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(enabled = t != null && t.artist.isNotEmpty()) {
-                        t?.let { val a = MainViewModel.splitArtists(it.artist).first(); vm.open(Screen.Detail(ListKind.ARTIST, a, a)) }
+                // Nothing playing: the line under the title offers to shuffle everything
+                Text(t?.artist?.ifEmpty { tr("Unknown artist") } ?: tr("Tap here to shuffle all your songs"), color = if (t == null) pc.play else muted,
+                    style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(enabled = t == null || t.artist.isNotEmpty()) {
+                        if (t == null) vm.shuffleAll()
+                        else { val a = MainViewModel.splitArtists(t.artist).first(); vm.open(Screen.Detail(ListKind.ARTIST, a, a)) }
                     })
             }
             CircleIconButton(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (fav) "Remove from favourites" else "Add to favourites",

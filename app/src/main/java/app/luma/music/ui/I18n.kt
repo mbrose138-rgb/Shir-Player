@@ -21,7 +21,7 @@ object I18n {
     /** Language names as shown in the picker (each in its own language). */
     val CHOICES = listOf("" to "Phone's language", "en" to "English", "he" to "עברית", "yi" to "ייִדיש", "fr" to "Français", "es" to "Español")
 
-    fun tr(s: String): String = if (lang == "en") s else TABLE[lang]?.get(s) ?: s
+    fun tr(s: String): String = if (lang == "en") s else TABLE[lang]?.get(s) ?: I18nMore.TABLE[lang]?.get(s) ?: s
 
     private val TABLE: Map<String, Map<String, String>> = mapOf(
         "he" to mapOf(

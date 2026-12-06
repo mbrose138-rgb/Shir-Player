@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Delete
@@ -107,6 +112,17 @@ fun DetailScreen(vm: MainViewModel, d: Screen.Detail) {
                 )
             },
             onReorder = if (playlistId != null) ({ from, to -> vm.movePlaylistItem(playlistId, from, to) }) else null,
+            empty = {
+                when (d.kind) {
+                    ListKind.PLAYLIST -> EmptyState(Icons.AutoMirrored.Rounded.PlaylistAdd, "This playlist is empty",
+                        "Open a song's ⋮ menu and choose Add to playlist. To add several, long-press songs to select them first.", button = "Go to Library") { vm.selectTab(Tab.LIBRARY) }
+                    ListKind.FAVOURITES -> EmptyState(Icons.Rounded.FavoriteBorder, "No favourites yet", "Tap the heart next to a song's title on Now Playing to keep it here.")
+                    ListKind.MOST_PLAYED, ListKind.RECENTLY_PLAYED -> EmptyState(Icons.Rounded.History, "Nothing played yet",
+                        "The songs you listen to will show up here.", button = "Shuffle all") { vm.shuffleAll() }
+                    ListKind.NEVER_PLAYED -> EmptyState(Icons.Rounded.Celebration, "You've played everything", "Every song in your library has been played at least once.")
+                    else -> EmptyState(Icons.Rounded.MusicNote, "No songs here", "Songs that belong here will show up by themselves.")
+                }
+            },
             header = {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
