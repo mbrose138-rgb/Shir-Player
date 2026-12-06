@@ -5,6 +5,21 @@ Newest first. Each batch is one set of uploads to GitHub.
 ## 0.4.0 (next upload)
 
 ### Latest additions
+- Welcome screens on first open: allow music access, untick folders you don't want, then pick a theme and language. Anyone already using the app skips them.
+- Friendly empty screens with a helpful button: empty playlists, favourites, history lists, queue, library and hidden songs. With nothing playing, Now Playing offers "Tap here to shuffle all your songs".
+- One-time tips for gestures that are easy to miss (artwork hold, −10/+10 hold, mini player swipes, queue swipes, Home editing, selecting songs). Close one with ✕ and it never comes back.
+- Hold any icon button (top bars, Now Playing, mini player) to see its name.
+- Simpler settings: in normal mode Playback, Audio, Headphones and Resume are one "Sound and playback" page, and the lock screen options moved to "Notification and lock screen". Developer mode keeps the separate pages.
+- "Reset this page" at the bottom of every settings page, and "Reset all settings" on the main settings list (your music, playlists, play counts and history stay).
+- Setting descriptions, empty screens, tips and the welcome screens are translated into Hebrew, Yiddish, French and Spanish.
+- Mini player gestures: swipe left or right to change song, swipe up to open Now Playing.
+- Undo bar after deleting a playlist, clearing listening history (all or one song) and resetting play counts (all or one song).
+- Automatic backup: shows when it last ran, and tapping it backs up to the folder straight away.
+- Quicker scans: the quiet scan when the app opens only reads new and changed files. A scan you start yourself (Rescan, Scan for music) still reads everything.
+- Broken files: a song that can't be played is skipped with a short message instead of stopping the music. Deleted files leave the library; damaged ones show "Couldn't be played last time" until they play again.
+- Battery: with the screen off the player checks its position less often, and the artwork caches have a size limit.
+- True crossfade: Settings → Sound and playback → Crossfade. The next song starts while the current one fades out (needs "Fade between songs" on).
+- Now Playing ⋮: Share Now Playing picture removed. Save queue as playlist is now a developer option (Settings → Now Playing), off by default.
 - Restore also takes Musicolet backups: pick the Musicolet .zip in Settings → Backup and restore → Restore, check the preview, then import.
 - Languages: Settings → General → Language: English, Hebrew (עברית), Yiddish (ייִדיש), French and Spanish. Hebrew and Yiddish flip the whole layout right to left. Menus, headings, buttons, navigation, Home, Now Playing and the sleep timer are translated; some longer setting descriptions stay in English for now.
 - SD card: Settings → Library → SD card access. Give access to the memory card once; then tag editing, renaming, lyrics (.lrc) files, copying, moving and folder renames work on the card.
@@ -15,7 +30,6 @@ Newest first. Each batch is one set of uploads to GitHub.
 - Speed: a pill under the seek bar shows the speed; tap it to change. The speed window has a slider with − and +, a "For this file only" checkbox, and no preset boxes.
 - The shuffle / repeat / lyrics / queue row sits in a grey pill.
 - Now Playing ⋮: Speed removed (use the pill). Skip buttons, When I tap the artwork…, Home and Skip silence only appear in developer mode.
-- Now Playing ⋮: Share Now Playing picture removed. Save queue as playlist is now a developer option (Settings → Now Playing), off by default.
 - Album artists show the art of their most-played album; artists and albums use each song's own artwork, so pictures load more reliably.
 - Colourful placeholder art when a song has no artwork at all.
 - Dragging to reorder is smooth: the row follows your finger and the others slide out of the way.
