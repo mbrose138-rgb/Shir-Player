@@ -72,6 +72,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -431,9 +432,9 @@ private fun SleepDialog(vm: MainViewModel, last: Int, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(18.dp))
             androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                androidx.compose.material3.SegmentedButton(!bySongs, { bySongs = false }, androidx.compose.material3.SegmentedButtonDefaults.itemShape(0, 2),
+                SegmentedButton(!bySongs, { bySongs = false }, androidx.compose.material3.SegmentedButtonDefaults.itemShape(0, 2),
                     icon = {}) { Text(tr("After a time")) }
-                androidx.compose.material3.SegmentedButton(bySongs, { bySongs = true }, androidx.compose.material3.SegmentedButtonDefaults.itemShape(1, 2),
+                SegmentedButton(bySongs, { bySongs = true }, androidx.compose.material3.SegmentedButtonDefaults.itemShape(1, 2),
                     icon = {}) { Text(tr("After songs")) }
             }
             Spacer(Modifier.height(22.dp))
