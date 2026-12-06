@@ -94,6 +94,19 @@
             android:turnScreenOn="true"
             android:theme="@style/Theme.LumaMusic" />
 
+        <!-- Quick Settings tile: play / pause from the pull-down panel -->
+        <service
+            android:name=".playback.ShirTileService"
+            android:exported="true"
+            android:icon="@drawable/wi_note"
+            android:label="Shir Player"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"
