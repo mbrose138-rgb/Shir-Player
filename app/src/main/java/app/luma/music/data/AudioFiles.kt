@@ -89,7 +89,11 @@ object AudioFiles {
     }
 
     suspend fun writeSidecarLrc(context: Context, path: String, text: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching { sidecarLrc(path).writeText(text); scan(context, listOf(sidecarLrc(path).path)) }
+        runCatching {
+            val lrc = sidecarLrc(path)
+            if (SdCard.isOnSd(lrc.path) && !SdCard.canWriteDirect(lrc.path)) SdCard.writeText(context, lrc.path, text) else lrc.writeText(text)
+            scan(context, listOf(lrc.path))
+        }
     }
 
     /**
@@ -101,7 +105,11 @@ object AudioFiles {
         val failed = LinkedHashMap<String, String>()
         paths.forEachIndexed { i, p ->
             runCatching {
-                val f = AudioFileIO.read(File(p))
+                // SD card: edit a copy in the app's cache, then write it back through the card permission
+                val viaCard = SdCard.isOnSd(p) && !SdCard.canWriteDirect(p)
+                if (viaCard && SdCard.docUri(context, p) == null) error("Allow SD card access first: Settings → Library → SD card access")
+                val work = if (viaCard) File(context.cacheDir, "tagedit." + File(p).extension).also { File(p).copyTo(it, overwrite = true) } else File(p)
+                val f = AudioFileIO.read(work)
                 val tag = f.tagOrCreateAndSetDefault
                 edits.forEach { (field, v) ->
                     when {
@@ -124,6 +132,7 @@ object AudioFiles {
                     }
                 }
                 f.commit()
+                if (viaCard) { SdCard.writeFrom(context, p, work); work.delete() }
             }.onFailure { failed[p] = it.message ?: it.javaClass.simpleName }
             withContext(Dispatchers.Main) { progress(i + 1) }
         }
@@ -138,8 +147,13 @@ object AudioFiles {
             require(clean.isNotEmpty()) { "Enter a file name" }
             val dst = File(src.parentFile, clean + "." + src.extension)
             require(!dst.exists()) { "A file with that name already exists" }
-            check(src.renameTo(dst)) { "Android refused to rename the file" }
-            sidecarLrc(path).takeIf { it.exists() }?.renameTo(sidecarLrc(dst.path))
+            if (SdCard.isOnSd(path) && !SdCard.canWriteDirect(path)) {
+                SdCard.rename(context, path, dst.name)
+                sidecarLrc(path).takeIf { it.exists() }?.let { SdCard.rename(context, it.path, sidecarLrc(dst.path).name) }
+            } else {
+                check(src.renameTo(dst)) { "Android refused to rename the file" }
+                sidecarLrc(path).takeIf { it.exists() }?.renameTo(sidecarLrc(dst.path))
+            }
             scan(context, listOf(path, dst.path)); dst.path
         }
     }
@@ -154,8 +168,11 @@ object AudioFiles {
             runCatching {
                 val src = File(p); var dst = File(dir, src.name); var n = 2
                 while (dst.exists()) { dst = File(dir, "${src.nameWithoutExtension} ($n).${src.extension}"); n++ }
-                if (move && src.renameTo(dst)) Unit else {
-                    src.copyTo(dst); if (move) check(src.delete()) { "Copied, but couldn't delete the original" }
+                val toCard = SdCard.isOnSd(dst.path) && !SdCard.canWriteDirect(dst.path)
+                val fromCard = SdCard.isOnSd(p) && !SdCard.canWriteDirect(p)
+                if (move && !toCard && !fromCard && src.renameTo(dst)) Unit else {
+                    if (toCard) SdCard.copyTo(context, p, dst.path) else src.copyTo(dst)
+                    if (move) { if (fromCard) SdCard.delete(context, p) else check(src.delete()) { "Copied, but couldn't delete the original" } }
                 }
                 touched += p; touched += dst.path; ok++; moved += p to dst.path
             }.onFailure { errors += "${File(p).name}: ${it.message}" }
@@ -172,7 +189,8 @@ object AudioFiles {
                 require(clean.isNotEmpty()) { "Enter a folder name" }
                 val dst = File(src.parentFile, clean)
                 require(!dst.exists()) { "A folder with that name already exists" }
-                check(src.renameTo(dst)) { "Android refused to rename the folder (SD cards need the system file manager on Android 11+)" }
+                if (SdCard.isOnSd(folder) && !SdCard.canWriteDirect(folder)) SdCard.rename(context, folder, clean)
+                else check(src.renameTo(dst)) { "Android refused to rename the folder" }
                 val moved = songPaths.map { it to dst.path + it.removePrefix(src.path) }
                 scan(context, moved.flatMap { listOf(it.first, it.second) })
                 dst.path to moved

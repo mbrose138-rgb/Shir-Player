@@ -151,6 +151,8 @@ data class AppSettings(
     val showHideInMenu: Boolean = false,
     /** Shows every setting (Settings → General → Developer mode). Off = the basic settings only. */
     val developerMode: Boolean = false,
+    /** App language: "" = the phone's, or en / he / yi / fr / es. */
+    val language: String = "",
     /** Holding previous / next in the player rewinds / fast-forwards. */
     val holdToSeek: Boolean = true,
     /** Tapping the player artwork: 0 nothing, 1 play/pause, 2 show it full size, 3 change the artwork. */
@@ -274,6 +276,8 @@ data class AppSettings(
 
     // Song menu (Musicolet "customise menu"): ids of hidden items
     val hiddenSongMenuItems: Set<String> = emptySet(),
+    /** Song-menu options in the user's order (ids from SONG_MENU_ITEMS). */
+    val songMenuOrder: List<String> = emptyList(),
 
     // Automatic backups (Musicolet 4.1)
     val autoBackup: AutoBackup = AutoBackup.OFF,
