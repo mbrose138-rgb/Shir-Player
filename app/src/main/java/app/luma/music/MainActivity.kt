@@ -40,7 +40,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
-            LumaTheme(settings.theme, settings.colorTheme) { LumaRoot(vm) }
+            // Language: everything redraws when it changes; Hebrew and Yiddish read right to left
+            val lang = app.luma.music.ui.I18n.resolve(settings.language)
+            app.luma.music.ui.I18n.lang = lang
+            androidx.compose.runtime.key(lang) {
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides
+                    if (app.luma.music.ui.I18n.rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                    LumaTheme(settings.theme, settings.colorTheme) { LumaRoot(vm) }
+                }
+            }
         }
         val granted = ContextCompat.checkSelfPermission(this, audioPermission) == PackageManager.PERMISSION_GRANTED
         if (savedInstanceState == null) lifecycleScope.launch {
