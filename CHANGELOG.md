@@ -5,6 +5,19 @@ Newest first. Each batch is one set of uploads to GitHub.
 ## 0.4.0 (next upload)
 
 ### Latest additions
+- Now Playing opens with its artwork and colours straight away: the big artwork and the blurred background are loaded as soon as a song starts, and the colours are remembered.
+- Swipe Now Playing down and it follows your finger and is gone the moment you let go. Close button and Back slide it away quickly.
+- Closing Now Playing goes back to exactly the page you opened it from (an album, a folder, Settings…), not Home.
+- The Playing button is gone from the top bar; open the player from the mini player.
+- Home: swipe left to go to the Library (swiping right does nothing).
+- Queues page redesigned: each queue is a card you can drag to reorder or close with ✕ (with Undo). Tap a card to open it; its songs show underneath, numbered. Colours follow the artwork, like Now Playing.
+- Opening a queue no longer starts it: its songs show faded with "Not playing · tap a song to start this queue" until you tap one.
+- When the last song of a queue ends, the music stops. Developer options → When a queue ends: stop, open the next queue paused, play the next queue, or start the same queue again.
+- Every song now remembers where you stopped (before, only songs longer than 10 minutes did), and moving the position while paused is saved straight away.
+- Sound quality: a speed that showed as 1.00× could really be 1.0000001×, which kept the time-stretcher running and dulled the sound; speeds are now rounded and 1× is exactly 1×. The equaliser no longer restarts its filters while you adjust it (that caused clicks), rounds instead of cutting off, and smooths loud peaks instead of clipping them.
+- Equaliser redesigned: a pill switches between Sliders and a new Curve view. Drag the dots up, down or sideways; tap empty space to add a dot (up to 31) and double-tap one to remove it. The line shows the real sound of the equaliser, and bars move with the music behind it.
+- Sleep timer: After a time is now three buttons in order, 15 min, 30 min and 1 h.
+- Volume steps (Settings → Sound and playback → Volume): 30, 45 or 60 steps instead of the phone's 15, so each volume button press is a smaller change.
 - Welcome screens on first open: allow music access, untick folders you don't want, then pick a theme and language. Anyone already using the app skips them.
 - Friendly empty screens with a helpful button: empty playlists, favourites, history lists, queue, library and hidden songs. With nothing playing, Now Playing offers "Tap here to shuffle all your songs".
 - One-time tips for gestures that are easy to miss (artwork hold, −10/+10 hold, mini player swipes, queue swipes, Home editing, selecting songs). Close one with ✕ and it never comes back.
