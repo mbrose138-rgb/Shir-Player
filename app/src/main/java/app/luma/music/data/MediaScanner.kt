@@ -60,7 +60,8 @@ class MediaScanner(private val context: Context, private val db: LumaDatabase) {
         }
     }
 
-    suspend fun scan(settings: AppSettings): ScanResult = withContext(Dispatchers.IO) {
+    /** [onProgress] gets (files looked at, total files) every few dozen files, for the scanning page. */
+    suspend fun scan(settings: AppSettings, onProgress: (Int, Int) -> Unit = { _, _ -> }): ScanResult = withContext(Dispatchers.IO) {
         val modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
         val cols = buildList {
             add(MediaStore.Audio.Media._ID); add(MediaStore.Audio.Media.DATA)
@@ -109,7 +110,11 @@ class MediaScanner(private val context: Context, private val db: LumaDatabase) {
             fun s(i: Int) = if (i >= 0) c.getString(i).orEmpty().let { if (it == "<unknown>") "" else it } else ""
             fun l(i: Int) = if (i >= 0 && !c.isNull(i)) c.getLong(i) else 0L
 
+            val totalFiles = c.count
+            var seen = 0
             while (c.moveToNext()) {
+                seen++
+                if (seen % 25 == 0 || seen == totalFiles) onProgress(seen, totalFiles)
                 val path = s(iData)
                 if (path.isEmpty()) continue
                 val dur = l(iDur)

@@ -142,7 +142,19 @@ data class AppSettings(
     val useAsLauncher: Boolean = false,
     /** Home sections in order (ids from HOME_SECTIONS) and the ones switched off. */
     val homeOrder: List<String> = emptyList(),
-    val homeHidden: Set<String> = emptySet(),
+    val homeHidden: Set<String> = setOf("pinned", "recent", "never"),
+    /** Set once the default hidden Home sections have been applied to settings saved by older versions. */
+    val homeDefaultsApplied: Boolean = false,
+    /** Library tabs in the order chosen in Settings → Library tabs. */
+    val libraryTabOrder: List<String> = emptyList(),
+    /** "Hide from library" in song menus (off by default). */
+    val showHideInMenu: Boolean = false,
+    /** Shows every setting (Settings → General → Developer mode). Off = the basic settings only. */
+    val developerMode: Boolean = false,
+    /** Holding previous / next in the player rewinds / fast-forwards. */
+    val holdToSeek: Boolean = true,
+    /** Tapping the player artwork: 0 nothing, 1 play/pause, 2 show it full size, 3 change the artwork. */
+    val artTapAction: Int = 1,
     /** Albums, artists, playlists, folders and genres pinned to Home: "KIND|id|title". */
     val pinned: List<String> = emptyList(),
     val shelfSize: Int = 10,
