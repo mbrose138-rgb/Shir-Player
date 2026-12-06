@@ -11,6 +11,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -555,23 +556,40 @@ private fun SpeedDialog(vm: MainViewModel, speed0: Float, pitch0: Float, onDismi
     var speedText by remember { mutableStateOf("%.4f".format(speed0)) }
     var pitchText by remember { mutableStateOf("%.4f".format(pitch0)) }
     var thisFileOnly by remember { mutableStateOf(false) }
+    // Pitch follows the speed: the sound is just played faster/slower (like a record), with no time-stretching,
+    // which is the clearest sound at speeds other than 1×
+    var linked by remember { mutableStateOf(speed0 != 1f && kotlin.math.abs(pitch0 - speed0) < 0.001f) }
     AlertDialog(onDismissRequest = onDismiss, icon = { Icon(Icons.Rounded.Speed, null) }, title = { Text(tr("Playback speed")) }, text = {
-        Column {
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
             // Big readout in a soft pill, then the slider with − and +
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(formatSpeed(speed), Modifier.clip(CircleShape).background(cs.secondaryContainer).padding(horizontal = 22.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.headlineMedium, color = cs.onSecondaryContainer)
             }
             Spacer(Modifier.height(10.dp))
-            StepSlider(speed, { speed = it; speedText = "%.4f".format(it) }, 0.25f..3f, 0.05f, "speed")
+            StepSlider(speed, { speed = it; speedText = "%.4f".format(it); if (linked) { pitch = it; pitchText = "%.4f".format(it) } }, 0.25f..3f, 0.05f, "speed")
+            // Pitch, under the speed
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Pitch"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(formatSpeed(pitch), Modifier.clip(CircleShape).background(cs.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelLarge)
+            }
+            StepSlider(pitch, { pitch = it; pitchText = "%.4f".format(it); linked = false }, 0.5f..2f, 0.05f, "pitch")
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                linked = !linked; if (linked) { pitch = speed; pitchText = "%.4f".format(speed) }
+            }, verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Checkbox(linked, { v -> linked = v; if (v) { pitch = speed; pitchText = "%.4f".format(speed) } })
+                Column {
+                    Text(tr("Pitch follows speed"), style = MaterialTheme.typography.bodyLarge)
+                    Text(tr("Clearest sound when faster or slower, but voices go higher or lower"), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+            }
             if (advanced) {
                 // Musicolet 6.9: precise to 4 decimal places
                 OutlinedTextField(speedText, { v -> speedText = v; v.toFloatOrNull()?.let { speed = it.coerceIn(0.1f, 4f) } }, Modifier.fillMaxWidth(),
                     label = { Text("Exact speed (0.1–4)") }, singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
-                Text("Pitch ${formatSpeed(pitch)}", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
-                StepSlider(pitch, { pitch = it; pitchText = "%.4f".format(it) }, 0.5f..2f, 0.05f, "pitch")
-                OutlinedTextField(pitchText, { v -> pitchText = v; v.toFloatOrNull()?.let { pitch = it.coerceIn(0.25f, 4f) } }, Modifier.fillMaxWidth(),
+                OutlinedTextField(pitchText, { v -> pitchText = v; v.toFloatOrNull()?.let { pitch = it.coerceIn(0.25f, 4f); linked = false } }, Modifier.fillMaxWidth(),
                     label = { Text("Exact pitch (0.25–4)") }, singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
             }
@@ -589,7 +607,7 @@ private fun SpeedDialog(vm: MainViewModel, speed0: Float, pitch0: Float, onDismi
         }) { Text(tr("Apply")) }
     }, dismissButton = {
         Row {
-            TextButton({ speed = 1f; pitch = 1f; speedText = "1.0000"; pitchText = "1.0000" }) { Text(tr("Reset")) }
+            TextButton({ speed = 1f; pitch = 1f; speedText = "1.0000"; pitchText = "1.0000"; linked = false }) { Text(tr("Reset")) }
             TextButton(onDismiss) { Text(tr("Cancel")) }
         }
     })

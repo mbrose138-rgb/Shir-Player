@@ -5,6 +5,7 @@ Newest first. Each batch is one set of uploads to GitHub.
 ## 0.4.0 (next upload)
 
 ### Latest additions
+- Speed pill: a Pitch slider now sits under the speed slider for everyone (not only in advanced mode), with a "Pitch follows speed" option. When pitch follows speed, the music is simply played faster or slower like a record, with no time-stretching, which is the clearest sound at speeds other than 1×.
 - Bug check fixes: tapping an empty part of the Queues page could press whatever was on the page underneath; now nothing gets through.
 - Swiping Now Playing down now tracks your finger exactly (the touch handling sat inside the moving layer, which made it lag behind).
 - A song's saved place was wiped if you skipped it in its first few seconds (before it jumped to its saved place). Now a place is only cleared when the song really finishes.

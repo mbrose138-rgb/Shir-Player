@@ -304,6 +304,9 @@ internal object I18nMore {
         "The next queue is ready; press play to start it" to "התור הבא מוכן; לחצו על ניגון כדי להתחיל",
         "Carries straight on with the next queue" to "ממשיך ישר לתור הבא",
         "Plays the same queue again from the top" to "מנגן את אותו תור שוב מההתחלה",
+        "Pitch" to "גובה צליל",
+        "Pitch follows speed" to "הגובה עוקב אחרי המהירות",
+        "Clearest sound when faster or slower, but voices go higher or lower" to "הצליל הכי נקי במהירות שונה, אבל הקולות נשמעים גבוהים או נמוכים יותר",
     )
     private fun yi(): Map<String, String> = mapOf(
         "Buttons and text follow the album art" to "די קנעפּלעך און דער טעקסט נעמען די פֿאַרבן פֿון דער אַלבום־הילע",
@@ -607,6 +610,9 @@ internal object I18nMore {
         "The next queue is ready; press play to start it" to "די קומעדיקע ריי איז גרייט; דריקט שפּילן אָנצוהייבן",
         "Carries straight on with the next queue" to "גייט גלײַך ווײַטער מיט דער קומעדיקער ריי",
         "Plays the same queue again from the top" to "שפּילט די זעלבע ריי ווידער פֿון אָנהייב",
+        "Pitch" to "טאָנהייך",
+        "Pitch follows speed" to "די טאָנהייך גייט מיט דער גיכקייט",
+        "Clearest sound when faster or slower, but voices go higher or lower" to "דער קלאָרסטער קלאַנג ווען גיכער אָדער פּאַמעלעכער, אָבער קולות ווערן העכער אָדער נידעריקער",
     )
     private fun fr(): Map<String, String> = mapOf(
         "Buttons and text follow the album art" to "Les boutons et le texte suivent la pochette",
@@ -910,6 +916,9 @@ internal object I18nMore {
         "The next queue is ready; press play to start it" to "La file suivante est prête ; appuyez sur lecture",
         "Carries straight on with the next queue" to "Enchaîne directement avec la file suivante",
         "Plays the same queue again from the top" to "Rejoue la même file depuis le début",
+        "Pitch" to "Tonalité",
+        "Pitch follows speed" to "La tonalité suit la vitesse",
+        "Clearest sound when faster or slower, but voices go higher or lower" to "Son le plus net en accéléré ou ralenti, mais les voix montent ou descendent",
     )
     private fun es(): Map<String, String> = mapOf(
         "Buttons and text follow the album art" to "Los botones y el texto siguen la portada",
@@ -1213,6 +1222,9 @@ internal object I18nMore {
         "The next queue is ready; press play to start it" to "La cola siguiente está lista; pulsa reproducir",
         "Carries straight on with the next queue" to "Sigue directamente con la cola siguiente",
         "Plays the same queue again from the top" to "Vuelve a reproducir la misma cola desde el principio",
+        "Pitch" to "Tono",
+        "Pitch follows speed" to "El tono sigue la velocidad",
+        "Clearest sound when faster or slower, but voices go higher or lower" to "Sonido más limpio al acelerar o ralentizar, pero las voces suben o bajan",
     )
     val TABLE: Map<String, Map<String, String>> by lazy { mapOf("he" to he(), "yi" to yi(), "fr" to fr(), "es" to es()) }
 }
