@@ -13,7 +13,7 @@ enum class PlayCountMode { PERCENT, FIXED_TIME, FULL_COMPLETION }
 data class ResumePolicy(
     val enabled: Boolean = true,
     /** Tracks shorter than this never remember a position. */
-    val minTrackDurationMs: Long = 10 * 60_000L,
+    val minTrackDurationMs: Long = 0L,
     /** true = jump straight to the saved position; false = ask the user first. */
     val resumeWithoutAsking: Boolean = true,
     /** How often a playing track's position is written to storage. */
