@@ -157,6 +157,16 @@ data class AppSettings(
     val holdToSeek: Boolean = true,
     /** "Save queue as playlist" in the Now Playing menu (developer option, off by default). */
     val saveQueueInMenu: Boolean = false,
+    /** Songs that failed to play (shown with a warning in lists until they play again). */
+    val brokenKeys: Set<String> = emptySet(),
+    /** The welcome screen has been finished (or skipped). */
+    val onboardingDone: Boolean = false,
+    /** One-time tips already shown (ids). */
+    val tipsSeen: Set<String> = emptySet(),
+    /** Time of the last automatic backup (ms), shown in Settings. */
+    val lastAutoBackupAt: Long = 0,
+    /** Crossfade: the next song starts while this one fades out (overlap), instead of fade out then fade in. */
+    val crossfade: Boolean = false,
     /** Tapping the player artwork: 0 nothing, 1 play/pause, 2 show it full size, 3 change the artwork. */
     val artTapAction: Int = 1,
     /** Albums, artists, playlists, folders and genres pinned to Home: "KIND|id|title". */

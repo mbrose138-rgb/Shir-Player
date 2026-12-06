@@ -60,8 +60,15 @@ class MediaScanner(private val context: Context, private val db: LumaDatabase) {
         }
     }
 
-    /** [onProgress] gets (files looked at, total files) every few dozen files, for the scanning page. */
-    suspend fun scan(settings: AppSettings, onProgress: (Int, Int) -> Unit = { _, _ -> }): ScanResult = withContext(Dispatchers.IO) {
+    /**
+     * [onProgress] gets (files looked at, total files) every few dozen files, for the scanning page.
+     * [full] = true (a scan you ask for) re-reads every song. [full] = false (the quiet scan when the app opens)
+     * only saves songs that are new or whose file changed since last time, which is much quicker.
+     */
+    suspend fun scan(settings: AppSettings, full: Boolean = true, onProgress: (Int, Int) -> Unit = { _, _ -> }): ScanResult = withContext(Dispatchers.IO) {
+        // key -> fingerprint of what's saved already, for the quick scan
+        val known: Map<String, app.luma.music.data.db.TrackFingerprint> =
+            if (full) emptyMap() else db.tracks().fingerprints().associateBy { it.key }
         val modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
         val cols = buildList {
             add(MediaStore.Audio.Media._ID); add(MediaStore.Audio.Media.DATA)
@@ -84,6 +91,7 @@ class MediaScanner(private val context: Context, private val db: LumaDatabase) {
         val minMs = settings.minScanDurationSec * 1000L
         val excluded = settings.excludedFolders.map { TrackKeys.fromPath(it).trimEnd('/') + "/" }
         val out = ArrayList<TrackEntity>()
+        val unchanged = HashSet<String>()
         val clean = settings.hideTagClutter
         // Folders with a .nomedia file (and everything under them) are left out, like other media apps do.
         val nomedia = HashMap<String, Boolean>()
@@ -121,8 +129,12 @@ class MediaScanner(private val context: Context, private val db: LumaDatabase) {
                 if (dur in 1 until minMs) continue
                 val key = TrackKeys.fromPath(path)
                 if (excluded.any { key.startsWith(it) }) continue
-                if (settings.skipNomedia && hidden(path.substringBeforeLast('/'))) continue
                 val id = l(iId)
+                val old = known[key]
+                if (old != null && old.mediaId == id && old.sizeBytes == l(iSize) && old.dateModified == l(iMod) * 1000) {
+                    unchanged += key; continue
+                }
+                if (settings.skipNomedia && hidden(path.substringBeforeLast('/'))) continue
                 val trackRaw = l(iTrack).toInt()
                 val name = path.substringAfterLast('/')
                 out += TrackEntity(
@@ -151,13 +163,14 @@ class MediaScanner(private val context: Context, private val db: LumaDatabase) {
         }
 
         val before = db.tracks().presentKeys().toSet()
-        val now = out.map { it.key }.toSet()
-        val hiddenKeep = now.intersect(before).toList().chunked(500)
+        val changed = out.map { it.key }.toSet()
+        val now = changed + unchanged
+        val hiddenKeep = changed.intersect(before).toList().chunked(500)
             .flatMap { db.tracks().byKeys(it) }.filter { it.hidden }.map { it.key }.toSet()
         db.tracks().upsertAll(out.map { if (it.key in hiddenKeep) it.copy(hidden = true) else it })
         val gone = (before - now).toList()
         gone.chunked(500).forEach { db.tracks().markAbsent(it) }
-        ScanResult(found = out.size, added = (now - before).size, removed = gone.size)
+        ScanResult(found = now.size, added = (now - before).size, removed = gone.size)
     }
 }
 
