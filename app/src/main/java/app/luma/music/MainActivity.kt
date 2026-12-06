@@ -32,8 +32,13 @@ class MainActivity : ComponentActivity() {
     private val audioPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
     private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted[audioPermission] == true) vm.rescan(show = false) else if (audioPermission in granted) vm.message = "Allow music access to see your songs"
+        if (granted[audioPermission] == true) { vm.musicAccess = true; vm.rescan(show = false) }
+        else if (audioPermission in granted) vm.message = "Allow music access to see your songs"
     }
+
+    /** Music access, plus notifications and pictures (for folder artwork) on Android 13+. */
+    private fun musicPermissions(): Array<String> =
+        buildList { add(audioPermission); if (Build.VERSION.SDK_INT >= 33) { add(Manifest.permission.POST_NOTIFICATIONS); add(Manifest.permission.READ_MEDIA_IMAGES) } }.toTypedArray()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,6 +56,17 @@ class MainActivity : ComponentActivity() {
             }
         }
         val granted = ContextCompat.checkSelfPermission(this, audioPermission) == PackageManager.PERMISSION_GRANTED
+        vm.musicAccess = granted
+        vm.askMusicAccess = { askPermissions.launch(musicPermissions()) }
+        lifecycleScope.launch {
+            val container = (application as LumaApp).container
+            val s0 = container.settings.flow.first()
+            if (!s0.onboardingDone) {
+                // Already using the app (songs in the library): no welcome screens, just mark them done
+                if (granted && container.db.tracks().countPresent() > 0) container.settings.update { it.copy(onboardingDone = true) }
+                else vm.showWelcome = true
+            } else if (!granted) askPermissions.launch(musicPermissions())
+        }
         if (savedInstanceState == null) lifecycleScope.launch {
             val s = (application as LumaApp).container.settings.flow.first()
             // As the launcher, the phone always starts on Home
@@ -60,10 +76,7 @@ class MainActivity : ComponentActivity() {
             vm.playStartupPlaylistIfDue(s)
             if (granted && s.rescanOnLaunch) { kotlinx.coroutines.delay(2500); vm.rescan(show = false) }
         }
-        if (!granted) {
-            val perms = buildList { add(audioPermission); if (Build.VERSION.SDK_INT >= 33) { add(Manifest.permission.POST_NOTIFICATIONS); add(Manifest.permission.READ_MEDIA_IMAGES) } }
-            askPermissions.launch(perms.toTypedArray())
-        } else if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
+        if (granted && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
             // Already set up before folder artwork existed: ask for pictures access once, for cover.jpg / folder.jpg
             askPermissions.launch(arrayOf(Manifest.permission.READ_MEDIA_IMAGES))
         }

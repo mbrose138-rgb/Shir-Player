@@ -33,6 +33,9 @@ class LumaApp : Application(), coil.ImageLoaderFactory {
 
     /** Image loader that understands SongArt (each song's own embedded artwork). */
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        // Capped caches so artwork never takes over the phone's memory or storage
+        .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.15).build() }
+        .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("artwork")).maxSizeBytes(64L * 1024 * 1024).build() }
         .components {
             add(app.luma.music.playback.SongArtFetcher.Factory())
             add(app.luma.music.playback.SongArtKeyer())
