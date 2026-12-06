@@ -684,8 +684,50 @@ class PlaybackEngine(
         }
         if (checkpoint.due(now())) saveProgressNow()
         applyVolume(pos)
-        _state.update { it.copy(positionMs = pos, durationMs = player.duration.coerceAtLeast(0)) }
+        maybeCrossfade(pos)
+        if (screenOn()) _state.update { it.copy(positionMs = pos, durationMs = player.duration.coerceAtLeast(0)) }
     }
+
+    // ---------- true crossfade: the ending song keeps playing on a second player while it fades out,
+    // and the next song starts (fading in) on the main player at the same time.
+    private var tail: ExoPlayer? = null
+    private var crossJob: Job? = null
+    /** The next song transition was started by a crossfade, so it counts as the song ending normally. */
+    private var crossNatural = false
+
+    private fun maybeCrossfade(pos: Long) {
+        if (!settings.fadeEnabled || !settings.crossfade || crossJob?.isActive == true || !player.isPlaying) return
+        val dur = player.duration
+        val f = settings.fadeMs.coerceAtLeast(200)
+        if (dur <= 0 || dur < f * 3 || dur - pos > f || !player.hasNextMediaItem() || player.repeatMode == Player.REPEAT_MODE_ONE) return
+        // Anything that should stop the music at the end of this song wins over crossfading
+        if (stopAfterCurrent || sleepSongsLeft > 0 || settings.pauseAfterEachSong || stopAfterKey != null || abRepeat != null) return
+        val item = player.currentMediaItem ?: return
+        val t = tail ?: ExoPlayer.Builder(context, renderers).setAudioAttributes(musicAttrs(), false).build().also { tail = it }
+        runCatching {
+            t.setMediaItem(item); t.prepare(); t.seekTo(pos)
+            t.playbackParameters = player.playbackParameters
+            t.volume = player.volume; t.play()
+        }.onFailure { return }
+        val startVol = t.volume
+        crossNatural = true
+        player.seekToNextMediaItem()
+        val start = System.currentTimeMillis()
+        crossJob = scope.launch {
+            while (isActive) {
+                val x = (System.currentTimeMillis() - start) / f.toFloat()
+                if (x >= 1f) break
+                t.volume = startVol * (1f - curve(x))
+                delay(40)
+            }
+            t.stop(); t.clearMediaItems()
+        }
+    }
+
+    private fun stopTail() { crossJob?.cancel(); tail?.let { it.stop(); it.clearMediaItems() } }
+
+    private val power = context.getSystemService(android.os.PowerManager::class.java)
+    private fun screenOn() = power?.isInteractive != false
 
     /** Checkpoint: per-track resume position + queue progress. */
     fun saveProgressNow() {
@@ -703,7 +745,8 @@ class PlaybackEngine(
 
     private fun startTicker() {
         if (ticker?.isActive == true) return
-        ticker = scope.launch { while (isActive) { tick(); delay(if (fading()) 40 else 500) } }
+        // Screen off: nobody sees the seek bar, so check less often (play counting and resume still work)
+        ticker = scope.launch { while (isActive) { tick(); delay(when { fading() -> 40L; abRepeat != null || screenOn() -> 500L; else -> 2_000L }) } }
     }
 
     private var lastIndex = 0
@@ -732,13 +775,16 @@ class PlaybackEngine(
 
     fun skipSilenceForCurrent(): Boolean = player.currentMediaItem?.mediaId?.let { it in settings.skipSilenceFiles } == true
 
+    private var failedInARow = 0
     private val listener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             pausedByDisconnect = !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+            if (!playWhenReady) stopTail()
         }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             refreshSkipSilence()
-            val natural = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            val natural = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || crossNatural
+            crossNatural = false
             val prevKey = session?.trackKey
             if (natural && prevKey != null && prevKey == stopAfterKey) { player.pause(); stopAfterKey = null }
             val wrapped = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && player.currentMediaItemIndex == 0 && lastIndex == player.mediaItemCount - 1 && player.mediaItemCount > 1
@@ -770,7 +816,33 @@ class PlaybackEngine(
             publish()
         }
 
+        /**
+         * A song that can't be played (damaged, unsupported or deleted) is skipped with a short message instead
+         * of stopping the music. Deleted files leave the library; damaged ones get a warning mark in lists.
+         */
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            val key = player.currentMediaItem?.mediaId
+            val t = key?.let { tracks[it] }
+            val missing = t != null && t.path.isNotEmpty() && !java.io.File(t.path).exists()
+            _notice.value = (t?.title ?: "A song") + if (missing) " is missing from the phone, so it was skipped" else " can't be played, so it was skipped"
+            if (key != null) scope.launch {
+                if (missing) repo.db.tracks().markAbsent(listOf(key))
+                else settingsRepo.update { it.copy(brokenKeys = it.brokenKeys + key) }
+            }
+            failedInARow++
+            // Stop trying after a few failures in a row (e.g. the memory card was removed)
+            if (failedInARow < 5 && player.mediaItemCount > 1) {
+                if (player.hasNextMediaItem()) player.seekToNextMediaItem() else player.seekTo(0, 0)
+                player.prepare(); player.play()
+            } else failedInARow = 0
+        }
+
         override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_READY) {
+                failedInARow = 0
+                // Plays again (e.g. the file was replaced): drop its warning mark
+                player.currentMediaItem?.mediaId?.let { k -> if (k in settings.brokenKeys) scope.launch { settingsRepo.update { it.copy(brokenKeys = it.brokenKeys - k) } } }
+            }
             if (state == Player.STATE_ENDED) {
                 finishSession(reachedEnd = true)
                 stopAfterCurrent = false
