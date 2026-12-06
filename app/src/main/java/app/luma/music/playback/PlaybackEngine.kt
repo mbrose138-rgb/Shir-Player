@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 data class NowPlaying(
     val track: TrackEntity? = null,
@@ -357,12 +358,18 @@ class PlaybackEngine(
         scope.launch {
             if (id != queueId) { saveProgressNow(); loadQueue(id, playWhenReady = false) }
             val idx = currentKeys().indexOf(key)
-            if (idx >= 0) { player.seekTo(idx, 0); if (player.playbackState == Player.STATE_IDLE) player.prepare(); player.play() }
+            if (idx < 0) return@launch
+            // The queue's own song carries on where it was; any other song starts (or resumes its own saved place)
+            if (idx != player.currentMediaItemIndex) { suppressResumeOnce = false; player.seekTo(idx, 0) }
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            player.play()
         }
     }
 
     /** Saves the order of the queue cards (drag to reorder on the Queues page). */
-    fun setQueueOrder(ids: List<Long>) { scope.launch { ids.forEachIndexed { i, id -> repo.db.queues().setOrder(id, i) } } }
+    fun setQueueOrder(ids: List<Long>) { scope.launch { queueOrderLock.withLock { ids.forEachIndexed { i, id -> repo.db.queues().setOrder(id, i) } } } }
+    /** Saves of the queue order happen one after another, in the order they were made. */
+    private val queueOrderLock = kotlinx.coroutines.sync.Mutex()
 
     fun renameQueue(id: Long, name: String) { scope.launch { repo.db.queues().rename(id, name) } }
 
@@ -680,6 +687,9 @@ class PlaybackEngine(
     }
 
     /** Closes the current listening session: counts it if it qualifies and stores/clears its resume position. */
+    /** Within the last few seconds of the song: its saved place is cleared rather than kept. */
+    private fun nearEnd(pos: Long, dur: Long) = dur > 0 && dur - pos <= settings.resume.nearEndClearMs
+
     private fun finishSession(reachedEnd: Boolean) {
         val s = session ?: return
         session = null
@@ -687,10 +697,13 @@ class PlaybackEngine(
         val counts = s.checkCount(settings.playCount, reachedEnd)
         val key = s.trackKey
         val pos = if (reachedEnd) 0L else ResumeRules.positionToStore(settings.resume, lastKnownPos, s.durationMs)
+        // A saved place is only cleared when the song really finished (or nearly). Skipping a song in its first
+        // seconds (before it could jump to its saved place) used to wipe the place: that's why positions got lost.
+        val write = reachedEnd || pos > 0L || nearEnd(lastKnownPos, s.durationMs)
         val listened = s.listenedMs
         scope.launch {
             if (counts) repo.recordPlay(key, listened)
-            if (ResumeRules.qualifies(settings.resume, s.durationMs) || pos == 0L) repo.savePosition(key, pos)
+            if (write && (ResumeRules.qualifies(settings.resume, s.durationMs) || pos == 0L)) repo.savePosition(key, pos)
         }
     }
 
@@ -759,7 +772,8 @@ class PlaybackEngine(
         val qid = queueId
         scope.launch {
             if (s != null && ResumeRules.qualifies(settings.resume, s.durationMs)) {
-                repo.savePosition(s.trackKey, ResumeRules.positionToStore(settings.resume, pos, s.durationMs))
+                val p = ResumeRules.positionToStore(settings.resume, pos, s.durationMs)
+                if (p > 0L || nearEnd(pos, s.durationMs)) repo.savePosition(s.trackKey, p)
             }
             if (qid != 0L) repo.db.queues().setProgress(qid, idx, pos)
         }
@@ -855,9 +869,8 @@ class PlaybackEngine(
             }
             failedInARow++
             // Stop trying after a few failures in a row (e.g. the memory card was removed)
-            if (failedInARow < 5 && player.mediaItemCount > 1) {
-                if (player.hasNextMediaItem()) player.seekToNextMediaItem() else player.seekTo(0, 0)
-                player.prepare(); player.play()
+            if (failedInARow < 5 && player.hasNextMediaItem()) {
+                player.seekToNextMediaItem(); player.prepare(); player.play()
             } else failedInARow = 0
         }
 

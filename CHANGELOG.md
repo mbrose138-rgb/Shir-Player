@@ -5,6 +5,16 @@ Newest first. Each batch is one set of uploads to GitHub.
 ## 0.4.0 (next upload)
 
 ### Latest additions
+- Bug check fixes: tapping an empty part of the Queues page could press whatever was on the page underneath; now nothing gets through.
+- Swiping Now Playing down now tracks your finger exactly (the touch handling sat inside the moving layer, which made it lag behind).
+- A song's saved place was wiped if you skipped it in its first few seconds (before it jumped to its saved place). Now a place is only cleared when the song really finishes.
+- A song that can't be played at the end of a queue no longer starts the whole queue again.
+- Tapping a song in a queue that isn't playing: the queue's own current song carries on from where it was; other songs start or resume their own saved place.
+- Quick scans read every song once when a reading setting changed (file name as title, website clutter, .nomedia folders), so those settings apply without a manual rescan.
+- Equaliser curve: an up/down drag keeps the dot's frequency (sideways only once you clearly move sideways), the dot no longer jumps to your fingertip, and dragging on the curve away from a dot scrolls the page.
+- Equaliser: picking a number of bands after placing your own points brings back that band count's saved levels.
+- Queues page: the cards show straight away (no empty first frame), and the saved order no longer flickers after a drag.
+- Welcome screens: folders you untick are left out even if the first scan was still running.
 - Now Playing opens with its artwork and colours straight away: the big artwork and the blurred background are loaded as soon as a song starts, and the colours are remembered.
 - Swipe Now Playing down and it follows your finger and is gone the moment you let go. Close button and Back slide it away quickly.
 - Closing Now Playing goes back to exactly the page you opened it from (an album, a folder, Settings…), not Home.

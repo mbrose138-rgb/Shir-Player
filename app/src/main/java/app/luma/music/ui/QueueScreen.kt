@@ -124,9 +124,10 @@ fun QueuesView(vm: MainViewModel) {
     LaunchedEffect(openedId) { if (openedIsActive && s.index > 2) listState.scrollToItem(s.index - 2) else listState.scrollToItem(0) }
 
     // Queue cards keep their own order while being dragged, then it's saved
-    val cardOrder = remember { androidx.compose.runtime.mutableStateListOf<QueueEntity>() }
+    val cardOrder = remember { androidx.compose.runtime.mutableStateListOf<QueueEntity>().apply { addAll(queues) } }
     val cardsReorder = rememberReorderState()
-    LaunchedEffect(queues, cardsReorder.key) { if (cardsReorder.key == null) { cardOrder.clear(); cardOrder.addAll(queues) } }
+    // New data from storage replaces the cards, except mid-drag (the saved order arrives once the drag is written)
+    LaunchedEffect(queues) { if (cardsReorder.key == null) { cardOrder.clear(); cardOrder.addAll(queues) } }
 
     // Keys that stay with a song while it is dragged to a new position (duplicates get a running number).
     val stableKeys = remember(qItems) {
