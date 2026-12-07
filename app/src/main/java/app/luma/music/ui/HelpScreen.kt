@@ -20,6 +20,8 @@ import app.luma.music.BuildConfig
 
 private val WHATS_NEW = listOf(
     "0.4" to listOf(
+        "Fuller speed sound by default, plus a Speed sound choice (Fuller, Balanced, Sharper)",
+        "Speed engine choice: Music quality, Android's built-in (like Musicolet) or Standard",
         "Fixed Library tabs sometimes stopping half-way between two pages",
         "Queues page tidied: numbered queue rows, thinner song rows, clearer playing song, sweep animation",
         "Swipe from the first Library tab back to Home; smoother Home ↔ Library motion",
