@@ -25,8 +25,10 @@ object HqStretch {
     val available: Boolean = runCatching { System.loadLibrary("lumastretch"); true }.getOrDefault(false)
     /** Settings → developer option; off = Media3's own (Sonic) for everything. */
     @Volatile var enabled = true
+    /** 0 Fuller, 1 Balanced, 2 Sharper (Settings → Speed sound). Used from the next speed change. */
+    @Volatile var sound = 0
 
-    @JvmStatic external fun nCreate(channels: Int, sampleRate: Int): Long
+    @JvmStatic external fun nCreate(channels: Int, sampleRate: Int, sound: Int): Long
     @JvmStatic external fun nDestroy(handle: Long)
     @JvmStatic external fun nReset(handle: Long)
     @JvmStatic external fun nSetTranspose(handle: Long, factor: Float)
@@ -42,8 +44,8 @@ object HqStretch {
  * the start of the music (so nothing is cut off and the position stays right), then every piece of input
  * gives exactly input ÷ speed frames of output, and the end of the stream gives back what's still inside.
  */
-class HqStream(private val channels: Int, sampleRate: Int) {
-    private val handle = HqStretch.nCreate(channels, sampleRate)
+class HqStream(private val channels: Int, sampleRate: Int, val sound: Int) {
+    private val handle = HqStretch.nCreate(channels, sampleRate, sound)
     private var speed = 1f
     private var primed = false
     private var prime = ShortArray(0)
@@ -188,9 +190,9 @@ class HqStretchProcessor : AudioProcessor {
     private fun restart() {
         if (isActive()) {
             val f = pendingFormat
-            if (stream == null || f != format) {
+            if (stream == null || f != format || stream?.sound != HqStretch.sound) {
                 stream?.release()
-                stream = HqStream(f.channelCount, f.sampleRate)
+                stream = HqStream(f.channelCount, f.sampleRate, HqStretch.sound)
             }
             format = f
             stream?.start(speed, pitch)

@@ -13,8 +13,11 @@ struct LumaStretch {
     float sampleRate = 44100;
     std::vector<std::vector<float>> in, out;
 
-    LumaStretch(int ch, int rate) : s(1234), channels(ch), sampleRate((float) rate) {
-        s.presetDefault(ch, (float) rate);
+    // sound: 0 Fuller (longer slices: more bass and body), 1 Balanced (Signalsmith's default), 2 Sharper (crisper drums)
+    LumaStretch(int ch, int rate, int sound) : s(1234), channels(ch), sampleRate((float) rate) {
+        if (sound == 1) s.presetDefault(ch, (float) rate);
+        else if (sound == 2) s.configure(ch, (int) (rate * 0.08f), (int) (rate * 0.02f));
+        else s.configure(ch, (int) (rate * 0.18f), (int) (rate * 0.045f));
         in.resize(ch); out.resize(ch);
     }
     void setTranspose(float factor) {

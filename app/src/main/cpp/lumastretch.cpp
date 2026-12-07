@@ -7,8 +7,8 @@ static LumaStretch *S(jlong h) { return reinterpret_cast<LumaStretch *>(h); }
 
 extern "C" {
 
-JNIEXPORT jlong JNICALL Java_app_luma_music_playback_HqStretch_nCreate(JNIEnv *, jclass, jint channels, jint rate) {
-    return reinterpret_cast<jlong>(new LumaStretch(channels, rate));
+JNIEXPORT jlong JNICALL Java_app_luma_music_playback_HqStretch_nCreate(JNIEnv *, jclass, jint channels, jint rate, jint sound) {
+    return reinterpret_cast<jlong>(new LumaStretch(channels, rate, sound));
 }
 
 JNIEXPORT void JNICALL Java_app_luma_music_playback_HqStretch_nDestroy(JNIEnv *, jclass, jlong h) {

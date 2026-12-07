@@ -75,7 +75,9 @@ class PlaybackEngine(
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink =
             androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(false) // the equaliser works on 16-bit PCM
-                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                // "Android's built-in" speed engine: the phone's own audio system changes the speed (read at start-up)
+                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams ||
+                    context.getSharedPreferences("audio", Context.MODE_PRIVATE).getBoolean("androidSpeed", false))
                 // Equaliser, then silence skipping, then speed/pitch (music-quality stretcher, see HqStretch.kt)
                 .setAudioProcessorChain(LumaAudioChain(LumaEqProcessor()))
                 .build()
@@ -198,7 +200,9 @@ class PlaybackEngine(
         eq.configure(s.eqEngine, s.eqBands, s.balance)
         player.pauseAtEndOfMediaItems = s.pauseAfterEachSong
         fineVolume.setSteps(s.volumeSteps)
-        HqStretch.enabled = s.hqSpeed
+        HqStretch.enabled = s.hqSpeed && s.speedEngine == 0
+        HqStretch.sound = s.speedSound.coerceIn(0, 2)
+        context.getSharedPreferences("audio", Context.MODE_PRIVATE).edit().putBoolean("androidSpeed", s.speedEngine == 1).apply()
         shareArtwork = s.shareArtworkWithSystem
         applyVolume()
         publish()

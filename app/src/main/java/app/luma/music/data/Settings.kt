@@ -177,6 +177,10 @@ data class AppSettings(
     val volumeSteps: Int = 15,
     /** Speed changes that keep the pitch use the music-quality stretcher (off = Android's standard, made for speech). */
     val hqSpeed: Boolean = true,
+    /** How speed changes are made: 0 music-quality (Signalsmith), 1 Android's built-in (the phone's own audio system), 2 standard (Media3 Sonic). */
+    val speedEngine: Int = 0,
+    /** Music-quality speed sound: 0 Fuller, 1 Balanced, 2 Sharper. */
+    val speedSound: Int = 0,
     /** Tapping the player artwork: 0 nothing, 1 play/pause, 2 show it full size, 3 change the artwork. */
     val artTapAction: Int = 1,
     /** Albums, artists, playlists, folders and genres pinned to Home: "KIND|id|title". */

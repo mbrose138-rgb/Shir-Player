@@ -5,6 +5,8 @@ Newest first. Each batch is one set of uploads to GitHub.
 ## 0.4.0 (next upload)
 
 ### Latest additions
+- Speed sound: the music-quality stretcher now uses longer slices by default ("Fuller"), keeping more bass and body and less of the robotic, bitty edge. Settings → Transitions → Speed sound lets you pick Fuller, Balanced or Sharper.
+- New "Speed engine" choice: Music quality, Android's built-in (the phone's own audio system, like Musicolet; applies after reopening the app) or Standard.
 - Fixed: switching Library tabs (especially ones far apart) could leave the page stuck half on one tab and half on another. The tab you tap is highlighted straight away, and the page always lands fully on it.
 - Queues page tidied: the queues are thin numbered rows (1, 2, 3…) in a small block at the top, so the songs start much higher; song rows are thinner too, so about ten fit on screen. Songs already played are faded.
 - The playing song in the queue is now a solid highlight with dark text (readable on any artwork colour), instead of a see-through tint with coloured text.
