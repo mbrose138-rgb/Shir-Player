@@ -33,7 +33,8 @@ jobs:
       # with the same key, so a new build installs over the old one without uninstalling.
       - name: Signing key
         env:
-          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          # The password secret, whichever of these names it was saved under
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD || secrets.SIGNINGKEY || secrets.SIGNING_KEY || secrets.SIGNKEY || secrets.SIGN_SIGNINGKEY || secrets.SIGNSIGNINGKEY }}
         run: |
           if [ -z "$SIGNING_PASSWORD" ]; then
             echo "No SIGNING_PASSWORD secret yet: builds use a throwaway test key"
