@@ -40,6 +40,8 @@ android {
     }
 
     buildTypes {
+        // Test builds use the same permanent key too, so any build installs over any other without uninstalling
+        debug { if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release") }
         release {
             // R8 makes Compose much faster than the debug build (no debug checks, optimised library code).
             isMinifyEnabled = true
