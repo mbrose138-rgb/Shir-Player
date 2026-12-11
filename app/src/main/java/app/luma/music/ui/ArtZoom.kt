@@ -47,6 +47,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.luma.music.data.AudioFiles
 import app.luma.music.data.db.TrackEntity
 import app.luma.music.playback.artUri
+import app.luma.music.playback.art
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,7 +56,7 @@ import java.io.File
 /** Full artwork bytes: the picture embedded in the song first, then the system album art. */
 private suspend fun loadFullArt(context: Context, t: TrackEntity): ByteArray? = withContext(Dispatchers.IO) {
     AudioFiles.readArtwork(t.path)
-        ?: runCatching { context.contentResolver.openInputStream(t.artUri())?.use { it.readBytes() } }.getOrNull()
+        ?: if (!t.art().hasRealAlbum) null else runCatching { context.contentResolver.openInputStream(t.artUri())?.use { it.readBytes() } }.getOrNull()
 }
 
 /** Saves to Pictures/Shir Player. Returns true on success. */

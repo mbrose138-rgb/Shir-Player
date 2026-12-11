@@ -15,6 +15,7 @@ import androidx.core.content.FileProvider
 import app.luma.music.data.AudioFiles
 import app.luma.music.data.db.TrackEntity
 import app.luma.music.playback.artUri
+import app.luma.music.playback.art
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,7 +40,7 @@ fun shareNowPlaying(context: Context, t: TrackEntity) {
 
 private suspend fun renderCard(context: Context, t: TrackEntity): File {
     val bytes = AudioFiles.readArtwork(t.path)
-        ?: runCatching { context.contentResolver.openInputStream(t.artUri())?.use { it.readBytes() } }.getOrNull()
+        ?: if (!t.art().hasRealAlbum) null else runCatching { context.contentResolver.openInputStream(t.artUri())?.use { it.readBytes() } }.getOrNull()
     val art = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
     val w = 1080; val h = 1350
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

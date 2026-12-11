@@ -187,9 +187,10 @@ private val playerColorCache = object : LinkedHashMap<String, PlayerColors>(64, 
 fun rememberPlayerColors(artwork: Any?, enabled: Boolean): PlayerColors {
     val fallback = MaterialTheme.colorScheme.defaultPlayerColors()
     val cacheKey = artwork?.toString()
-    var colors by remember(cacheKey, enabled) {
-        mutableStateOf(if (enabled && cacheKey != null) synchronized(playerColorCache) { playerColorCache[cacheKey] } ?: fallback else fallback)
-    }
+    // Colours already worked out for this artwork are used straight away. Otherwise the previous song's colours
+    // stay on screen until the new artwork has loaded, so the buttons don't flash to the plain theme for a moment.
+    val cached = if (enabled && cacheKey != null) synchronized(playerColorCache) { playerColorCache[cacheKey] } else null
+    var colors by remember(enabled) { mutableStateOf(cached ?: fallback) }
     val context = LocalContext.current
     LaunchedEffect(artwork, enabled) {
         if (!enabled || artwork == null) { colors = fallback; return@LaunchedEffect }
@@ -213,7 +214,7 @@ fun rememberPlayerColors(artwork: Any?, enabled: Boolean): PlayerColors {
             onPlay = tone(alt, 0.16f),
         ).also { c -> synchronized(playerColorCache) { playerColorCache[cacheKey!!] = c } }
     }
-    return colors
+    return cached ?: colors
 }
 
 /** Musicolet 5.5 "day/night by time": dark from 19:00 to 07:00, re-checked every minute. */
