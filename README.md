@@ -1,6 +1,6 @@
 # Shir Player
 
-Developed by RoseStudios.
+Built by RFKosher.
 
 A standalone Android music player with Musicolet's offline, multi-queue behaviour and a PixelPlayer-style UI. It's sized for small, tall screens: the target device is a 3.99″ 400×960 Android 13 phone.
 

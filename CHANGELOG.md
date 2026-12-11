@@ -17,6 +17,13 @@ Newest first. Each batch is one set of uploads to GitHub.
 - Album artists tab is hidden by default (Settings → Look → Library tabs).
 - Removed: the "When I tap the artwork" choice, earphone double/triple click choices, and a playlist for each headphone.
 - Speed engine and Speed sound now sit under Settings → Playback → Speed, for everyone.
+- Library: a letter scroll bar on the left of Songs, Albums, Artists and Genres, with a bubble showing the letter.
+- Pull down on any Library tab to look for new music.
+- Folders shows your phone storage and memory card by name.
+- Stats count the time you actually listened, not the songs' lengths.
+- Your Mix is a different blend each time.
+- If the app ever crashes, it offers to share a crash report next time it opens.
+- Now built by RFKosher.
 
 ## 0.4.0
 

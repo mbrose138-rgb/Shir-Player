@@ -425,7 +425,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             },
             PAction("Import from Musicolet", "Play counts, positions, queues, playlists, favourites, notes") { vm.open(Screen.Import) },
         )),
-        SettingsPageDef("help", "Help and info", "Version ${BuildConfig.VERSION_NAME} · by RoseStudios", Icons.AutoMirrored.Rounded.HelpOutline, listOf(
+        SettingsPageDef("help", "Help and info", "Version ${BuildConfig.VERSION_NAME} · built by RFKosher", Icons.AutoMirrored.Rounded.HelpOutline, listOf(
             PAction("Help and info", "What's new (the full changelog), our commitment, licences") { vm.open(Screen.Help) },
         )),
         SettingsPageDef("homesections", "Home sections", "", Icons.Rounded.Home, sectionSwitches),
