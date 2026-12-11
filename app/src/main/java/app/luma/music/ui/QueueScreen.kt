@@ -52,6 +52,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.VerticalAlignTop
@@ -77,21 +79,22 @@ import app.luma.music.playback.artUri
 
 @Composable
 fun PlayingTab(vm: MainViewModel) {
-    // Queues sweep in from the side, and sweep back out to Now Playing
+    // Queues slide up over the player (like pulling up the bar at the bottom), and slide back down
     androidx.compose.animation.AnimatedContent(vm.showQueues, label = "queues", transitionSpec = {
         val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)
         val fade = androidx.compose.animation.core.tween<Float>(220)
-        if (targetState) (androidx.compose.animation.slideInHorizontally(spec) { it } + androidx.compose.animation.fadeIn(fade)) togetherWith
-            (androidx.compose.animation.slideOutHorizontally(spec) { -it / 3 } + androidx.compose.animation.fadeOut(fade))
-        else (androidx.compose.animation.slideInHorizontally(spec) { -it / 3 } + androidx.compose.animation.fadeIn(fade)) togetherWith
-            (androidx.compose.animation.slideOutHorizontally(spec) { it } + androidx.compose.animation.fadeOut(fade))
+        // The queues page always stays on top while it slides in or out
+        (if (targetState) androidx.compose.animation.slideInVertically(spec) { it } togetherWith androidx.compose.animation.fadeOut(fade)
+        else androidx.compose.animation.fadeIn(fade) togetherWith androidx.compose.animation.slideOutVertically(spec) { it })
+            .apply { targetContentZIndex = if (targetState) 1f else 0f }
     }) { queues -> if (queues) QueuesView(vm) else NowPlayingScreen(vm) }
 }
 
 /**
  * Queues page: the queues as cards (drag the handle to reorder, ✕ to close, tap to open), and under them the
  * songs of the open queue. Opening a queue doesn't start it: its songs show faded until you tap one.
- * Colours follow the artwork, like Now Playing.
+ * The queues sit behind one row at the top showing the open queue; tap it (or pull it down) for the drop-down
+ * with every queue. Plain app colours (not the artwork's), so the page looks the same for every song.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -111,17 +114,18 @@ fun QueuesView(vm: MainViewModel) {
     val cardsState = rememberLazyListState()
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    // Same colours as Now Playing
-    val pc = rememberPlayerColors(s.track?.art(), settings.artworkTintedPlayer)
-    val plain = settings.playerBackground == app.luma.music.data.PlayerBackground.PLAIN
-    val bg = if (plain) MaterialTheme.colorScheme.surface else pc.background
-    val fg = if (plain) MaterialTheme.colorScheme.onSurface else pc.onBackground
-    val muted = if (plain) MaterialTheme.colorScheme.onSurfaceVariant else pc.onBackgroundMuted
-    val card = if (plain) MaterialTheme.colorScheme.surfaceContainer else pc.container
-    val accent = if (plain) MaterialTheme.colorScheme.primary else pc.accent
-    // Playing song / playing queue number: solid light highlight with dark text
-    val playBg = if (plain) MaterialTheme.colorScheme.primaryContainer else pc.play
-    val playFg = if (plain) MaterialTheme.colorScheme.onPrimaryContainer else pc.onPlay
+    // The app's own theme colours (0.5: no longer taken from the album art)
+    val cs = MaterialTheme.colorScheme
+    val bg = cs.surface
+    val fg = cs.onSurface
+    val muted = cs.onSurfaceVariant
+    val card = cs.surfaceContainer
+    val accent = cs.primary
+    // Playing song / playing queue number: solid highlight
+    val playBg = cs.primaryContainer
+    val playFg = cs.onPrimaryContainer
+    val multi = settings.multipleQueues
+    var dropOpen by remember { mutableStateOf(false) }
 
     val openedId = vm.openedQueueId?.takeIf { id -> queues.any { it.id == id } } ?: s.queueId
     val openedIsActive = openedId == s.queueId
@@ -153,53 +157,44 @@ fun QueuesView(vm: MainViewModel) {
     val remaining = if (openedIsActive) qItems.drop(s.index + 1).sumOf { it?.track?.durationMs ?: 0 } + (s.durationMs - s.positionMs).coerceAtLeast(0)
         else qItems.sumOf { it?.track?.durationMs ?: 0 }
 
-    Column(Modifier.fillMaxSize().background(bg).statusBarsPadding()) {
+    androidx.activity.compose.BackHandler(enabled = dropOpen) { dropOpen = false }
+    Box(Modifier.fillMaxSize().background(bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             LabeledIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back to player", fg) { vm.showQueues = false; vm.openedQueueId = null }
             Text(tr("Queues"), Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.headlineSmall, color = fg)
             opened?.let { q -> LabeledIconButton(Icons.Rounded.MoreVert, "Queue options", fg) { queueMenu = q } }
         }
-        // ---- the queues: thin numbered rows in a compact block (about four rows; more scroll inside it)
-        LazyColumn(Modifier.padding(horizontal = 10.dp).fillMaxWidth().heightIn(max = 168.dp).clip(RoundedCornerShape(16.dp)).background(card),
-            state = cardsState, contentPadding = PaddingValues(4.dp)) {
-            itemsIndexed(cardOrder, key = { _, q -> q.id }) { i, q ->
-                val active = q.id == s.queueId
-                val isOpen = q.id == openedId
-                val (_, count) = summaries[q.id] ?: (null to 0)
-                val sub = when {
-                    active && s.isPlaying -> tr("playing") + " · ${s.index + 1} " + tr("of") + " ${s.count}"
-                    active -> tr("paused") + " · ${s.index + 1} " + tr("of") + " ${s.count}"
-                    q.currentIndex == 0 && q.currentPositionMs == 0L -> tr("ready")
-                    else -> tr("song") + " ${q.currentIndex + 1} " + tr("of") + " $count"
+        // ---- the open queue as one row; tap it or pull it down for every queue
+        val openedNo0 = cardOrder.indexOfFirst { it.id == openedId } + 1
+        val pillSub = when {
+            openedIsActive && s.isPlaying -> tr("playing") + " · ${s.index + 1} " + tr("of") + " ${s.count}"
+            openedIsActive -> tr("paused") + " · ${s.index + 1} " + tr("of") + " ${s.count}"
+            else -> tr("not playing") + " · ${qItems.size} " + tr("songs")
+        }
+        Row(Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(card)
+            .then(if (multi) Modifier.clickable { dropOpen = true }.pointerInput(Unit) {
+                var pulled = 0f
+                androidx.compose.foundation.gestures.detectVerticalDragGestures(onDragStart = { pulled = 0f }) { ch, dy ->
+                    pulled += dy; if (pulled > 24f) { ch.consume(); dropOpen = true }
                 }
-                Row(Modifier.reorderItem(this, cardsReorder, q.id).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (isOpen) fg.copy(alpha = 0.10f) else androidx.compose.ui.graphics.Color.Transparent)
-                    .combinedClickable(onClick = { vm.openedQueueId = q.id }, onLongClick = { queueMenu = q }),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    DragHandle(cardsState, i, cardOrder.lastIndex, { from, to ->
-                        if (from in cardOrder.indices && to in cardOrder.indices) {
-                            cardOrder.add(to, cardOrder.removeAt(from))
-                            vm.engine.setQueueOrder(cardOrder.map { it.id })
-                        }
-                    }, Modifier.size(32.dp), state = cardsReorder, key = q.id)
-                    // The queue's number: filled for the one that's playing
-                    Box(Modifier.size(22.dp).clip(CircleShape).background(if (active) playBg else fg.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                        Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = if (active) playFg else fg)
-                    }
-                    Text(androidx.compose.ui.text.buildAnnotatedString {
-                        append(q.name)
-                        withStyle(androidx.compose.ui.text.SpanStyle(color = muted)) { append("  ·  $sub") }
-                    }, Modifier.weight(1f).padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium, color = fg)
-                    LabeledIconButton(Icons.Rounded.Close, "Close queue", muted, iconSize = 16.dp, size = 32.dp) { vm.closeQueue(q) }
-                }
+            } else Modifier)
+            .padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(24.dp).clip(CircleShape).background(if (openedIsActive) playBg else fg.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Text("${openedNo0.coerceAtLeast(1)}", style = MaterialTheme.typography.labelSmall, color = if (openedIsActive) playFg else fg)
             }
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(opened?.name ?: tr("Queue"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = fg)
+                Text(pillSub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = muted)
+            }
+            if (multi && cardOrder.size > 1) Text("${cardOrder.size} " + tr("queues"), Modifier.clip(RoundedCornerShape(10.dp)).background(fg.copy(alpha = 0.10f))
+                .padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1)
+            if (multi) Icon(Icons.Rounded.KeyboardArrowDown, tr("Show all queues"), Modifier.padding(start = 4.dp).size(24.dp), tint = muted)
         }
 
         // ---- songs of the open queue
-        val openedNo = cardOrder.indexOfFirst { it.id == openedId } + 1
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text((if (openedNo > 0) "$openedNo · " else "") + (opened?.name ?: tr("Queue")) + " · ${qItems.size} " + tr("songs"), Modifier.weight(1f),
+            Text("${qItems.size} " + tr("songs"), Modifier.weight(1f),
                 style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(formatTime(remaining) + if (openedIsActive) " " + tr("left") else "", style = MaterialTheme.typography.labelMedium, color = muted)
         }
@@ -269,10 +264,70 @@ fun QueuesView(vm: MainViewModel) {
                     val qPlays = r?.playsTotal ?: 0
                     if (LocalListStyle.current.showPlays && qPlays > 0) Text("$qPlays", Modifier.padding(end = 2.dp).clip(RoundedCornerShape(8.dp)).background(if (playing) playFg.copy(alpha = 0.12f) else card).padding(horizontal = 7.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall, color = rowMuted, maxLines = 1)
-                    DragHandle(listState, idx, qItems.lastIndex, { from, to -> vm.engine.moveInQueue(from, to) }, Modifier.size(36.dp), state = reorder, key = stableKeys[i])
+                    DragHandle(listState, idx, qItems.lastIndex, { from, to -> vm.engine.moveInQueue(from, to) }, Modifier.size(36.dp), state = reorder, key = stableKeys[i],
+                        icon = Icons.Rounded.UnfoldMore, tint = rowMuted)
                     androidx.compose.material3.IconButton({ songMenu = i }, Modifier.size(36.dp)) { Icon(Icons.Rounded.MoreVert, "More", tint = rowMuted) }
                 }
                 }
+            }
+        }
+    }
+        // ---- the drop-down: every queue (drag to reorder, ✕ to close, tap to open)
+        if (dropOpen && multi) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { dropOpen = false })
+            Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 60.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .background(cs.surfaceContainerHigh).padding(6.dp)) {
+                Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(18.dp)).clickable { dropOpen = false }.padding(start = 6.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Queues"), Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleSmall, color = fg)
+                    Icon(Icons.Rounded.KeyboardArrowUp, tr("Hide queues"), tint = muted)
+                }
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), state = cardsState) {
+                    itemsIndexed(cardOrder, key = { _, q -> q.id }) { i, q ->
+                        val active = q.id == s.queueId
+                        val isOpen = q.id == openedId
+                        val (_, count) = summaries[q.id] ?: (null to 0)
+                        val sub = when {
+                            active && s.isPlaying -> tr("playing") + " · ${s.index + 1} " + tr("of") + " ${s.count}"
+                            active -> tr("paused") + " · ${s.index + 1} " + tr("of") + " ${s.count}"
+                            q.currentIndex == 0 && q.currentPositionMs == 0L -> tr("ready") + " · $count " + tr("songs")
+                            else -> tr("song") + " ${q.currentIndex + 1} " + tr("of") + " $count"
+                        }
+                        Row(Modifier.reorderItem(this, cardsReorder, q.id).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp))
+                            .background(if (isOpen) fg.copy(alpha = 0.08f) else cs.surfaceContainerHigh)
+                            .combinedClickable(onClick = { vm.openedQueueId = q.id; dropOpen = false }, onLongClick = { queueMenu = q }),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            DragHandle(cardsState, i, cardOrder.lastIndex, { from, to ->
+                                if (from in cardOrder.indices && to in cardOrder.indices) {
+                                    cardOrder.add(to, cardOrder.removeAt(from))
+                                    vm.engine.setQueueOrder(cardOrder.map { it.id })
+                                }
+                            }, Modifier.size(32.dp), state = cardsReorder, key = q.id, icon = Icons.Rounded.UnfoldMore, tint = muted)
+                            // The queue's number: filled for the one that's playing
+                            Box(Modifier.size(24.dp).clip(CircleShape).background(if (active) playBg else fg.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                                Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = if (active) playFg else fg)
+                            }
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(q.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = fg)
+                                Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = muted)
+                            }
+                            LabeledIconButton(Icons.Rounded.Close, "Close queue", muted, iconSize = 16.dp, size = 32.dp) { vm.closeQueue(q) }
+                        }
+                    }
+                }
+                opened?.let { q ->
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        @Composable fun Act(label: String, onClick: () -> Unit) = Text(tr(label), Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                            .background(fg.copy(alpha = 0.08f)).clickable { onClick(); dropOpen = false }.padding(vertical = 10.dp),
+                            style = MaterialTheme.typography.labelLarge, color = fg, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+                        Act("Rename") { renaming = q }
+                        if (openedIsActive) { Act("Duplicate") { vm.engine.duplicateQueue() }; Act("Clear") { vm.engine.clearQueue() } }
+                        else Act("Play this queue") { vm.switchQueue(q.id); vm.openedQueueId = null }
+                    }
+                }
+                Box(Modifier.padding(top = 8.dp, bottom = 2.dp).align(Alignment.CenterHorizontally).size(width = 32.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp)).background(muted.copy(alpha = 0.4f)))
             }
         }
     }

@@ -257,7 +257,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
             LabeledIconButton(Icons.Rounded.MoreVert, "More options", fg) { menu = true }
         }
         if (t != null) OneTimeTip(vm, listOfNotNull(
-            "art_hold" to "Hold the artwork to choose what tapping it does",
+            "art_hold" to "Hold the artwork to see it full size. Swipe up on the bar at the bottom for your queues",
             if (showFfRw) "skip_hold" to "Hold −10 or +10 to change how far they jump, or turn them off" else null,
         ))
         if (zoomArt && t != null) ArtZoomDialog(t) { zoomArt = false }
@@ -274,7 +274,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
                             3 -> { t?.let { vm.editTags(listOf(it.key)) } }
                             else -> {}
                         }
-                    }, onLongClick = { buzz(); artTapMenu = true })
+                    }, onLongClick = { buzz(); zoomArt = true })   // (the "when I tap the artwork" chooser was removed in 0.5)
                     .pointerInput(settings.swipeArtChangesSong) {
                         if (!settings.swipeArtChangesSong) return@pointerInput
                         var total = 0f
@@ -365,6 +365,19 @@ fun NowPlayingScreen(vm: MainViewModel) {
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
+        // Swipe-up bar: pull it up (or tap it) and the queues slide up over the player
+        Box(Modifier.fillMaxWidth().height(if (compact) 18.dp else 26.dp)
+            .pointerInput(Unit) {
+                var up = 0f
+                detectVerticalDragGestures(onDragStart = { up = 0f }) { ch, dy ->
+                    ch.consume(); up += dy
+                    if (up < -30f) { up = 0f; vm.showQueues = true }
+                }
+            }
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { vm.showQueues = true },
+            contentAlignment = Alignment.Center) {
+            Box(Modifier.size(width = 40.dp, height = 5.dp).clip(RoundedCornerShape(3.dp)).background(muted.copy(alpha = 0.6f)))
+        }
     }
     }
 
@@ -435,7 +448,6 @@ fun NowPlayingScreen(vm: MainViewModel) {
     if (menu && t != null) ActionSheet(t.title, t.artist, t.art(), songActions(vm, listOf(t), fav, context, { pick = true }, extra = (if (settings.developerMode) listOf(
         // Developer mode only
         MenuAction("Skip buttons", Icons.Rounded.FastForward) { skipFor = true },
-        MenuAction("When I tap the artwork…", Icons.Rounded.Image) { artTapMenu = true },
         MenuAction("Home", Icons.Rounded.Home) { vm.selectTab(Tab.HOME) },
         MenuAction((if (vm.engine.skipSilenceForCurrent()) "✓ " else "") + "Skip silence in this audio file only", Icons.Rounded.Speed) { vm.engine.toggleSkipSilenceForCurrent() },
     ) else emptyList<MenuAction>()) + listOf(

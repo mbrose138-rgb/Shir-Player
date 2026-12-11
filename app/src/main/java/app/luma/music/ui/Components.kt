@@ -620,7 +620,8 @@ fun Modifier.reorderItem(scope: androidx.compose.foundation.lazy.LazyItemScope, 
 
 @Composable
 fun DragHandle(listState: androidx.compose.foundation.lazy.LazyListState, index: Int, lastIndex: Int, onMove: (from: Int, to: Int) -> Unit,
-               modifier: Modifier = Modifier, state: ReorderState? = null, key: Any? = null) {
+               modifier: Modifier = Modifier, state: ReorderState? = null, key: Any? = null,
+               icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.DragHandle, tint: Color? = null) {
     val idx by androidx.compose.runtime.rememberUpdatedState(index)
     val last by androidx.compose.runtime.rememberUpdatedState(lastIndex)
     val move by androidx.compose.runtime.rememberUpdatedState(onMove)
@@ -643,6 +644,6 @@ fun DragHandle(listState: androidx.compose.foundation.lazy.LazyListState, index:
                 state?.offset = acc   // the row follows the finger between swaps
             }
         }, contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.DragHandle, "Hold and slide to move", tint = if (dragging) cs.onSecondaryContainer else cs.onSurfaceVariant)
+        Icon(icon, "Hold and slide to move", tint = if (dragging) cs.onSecondaryContainer else tint ?: cs.onSurfaceVariant)
     }
 }
