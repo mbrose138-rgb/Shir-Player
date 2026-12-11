@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.key(lang) {
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides
                     if (app.luma.music.ui.I18n.rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
-                    LumaTheme(settings.theme, settings.colorTheme) { LumaRoot(vm) }
+                    LumaTheme(settings.theme, settings.colorTheme) { LumaRoot(vm); app.luma.music.ui.CrashReportDialog() }
                 }
             }
         }

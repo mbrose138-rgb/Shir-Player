@@ -13,6 +13,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -199,3 +201,29 @@ fun HelpScreen(vm: MainViewModel) {
 
 @Composable
 private fun Section(t: String) = Text(t, Modifier.padding(top = 18.dp, bottom = 6.dp), style = MaterialTheme.typography.titleMedium)
+
+/** After a crash: offers to share what went wrong (the report stays on the phone unless you share it). */
+@Composable
+fun CrashReportDialog() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var report by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(app.luma.music.CrashLog.read(ctx)) }
+    val r = report ?: return
+    fun close() { app.luma.music.CrashLog.clear(ctx); report = null }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { close() },
+        title = { androidx.compose.material3.Text(tr("Shir Player closed unexpectedly")) },
+        text = {
+            androidx.compose.material3.Text(tr("Share the crash report so it can be fixed. It only says where the app went wrong; no songs or personal files are included.") +
+                "\n\n" + r.lineSequence().take(6).joinToString("\n"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton({
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Shir Player crash report").putExtra(android.content.Intent.EXTRA_TEXT, r)
+                runCatching { ctx.startActivity(android.content.Intent.createChooser(send, tr("Share crash report")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                close()
+            }) { androidx.compose.material3.Text(tr("Share")) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton({ close() }) { androidx.compose.material3.Text(tr("Not now")) } },
+    )
+}

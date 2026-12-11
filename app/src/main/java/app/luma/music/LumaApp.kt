@@ -25,6 +25,7 @@ class LumaApp : Application(), coil.ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         container = AppContainer(this)
         container.engine // build the player on the main thread now
         app.luma.music.widget.ShirWidgets.start(this)
