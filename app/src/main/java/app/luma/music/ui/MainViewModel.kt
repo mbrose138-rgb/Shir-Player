@@ -1,5 +1,8 @@
 package app.luma.music.ui
 
+import app.luma.music.data.TapAction
+import app.luma.music.data.FfRwButtons
+import app.luma.music.policy.PlayCountMode
 import app.luma.music.data.TrackKeys
 import app.luma.music.R
 import app.luma.music.MainActivity
@@ -120,9 +123,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // a play counts after 50% of a song; skip buttons only on long songs; Android's own speed engine
             if (!s0.v06DefaultsApplied) updateSettings { it.copy(
                 developerMode = false,
-                tapAction = app.luma.music.data.TapAction.PLAY_ALL_FROM_HERE,
-                playCount = it.playCount.copy(mode = app.luma.music.policy.PlayCountMode.PERCENT, percent = 50),
-                ffRwButtons = if (it.ffRwButtons == app.luma.music.data.FfRwButtons.ALWAYS) app.luma.music.data.FfRwButtons.LONG_AUDIO_ONLY else it.ffRwButtons,
+                tapAction = TapAction.PLAY_ALL_FROM_HERE,
+                playCount = it.playCount.copy(mode = PlayCountMode.PERCENT, percent = 50),
+                ffRwButtons = if (it.ffRwButtons == FfRwButtons.ALWAYS) FfRwButtons.LONG_AUDIO_ONLY else it.ffRwButtons,
                 speedEngine = 1, hqSpeed = false,
                 v06DefaultsApplied = true) }
         }
