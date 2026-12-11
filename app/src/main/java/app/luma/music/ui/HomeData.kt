@@ -75,8 +75,16 @@ fun buildHomeData(rows: List<TrackRow>, s: AppSettings): HomeData {
     val n = s.shelfSize.coerceIn(4, 30)
     // Audiobook mode: long files stay out of the mix
     val music = if (s.audiobookMinutes > 0) rows.filter { it.track.durationMs < s.audiobookMinutes * 60_000L } else rows
-    val top = music.filter { (it.playsTotal ?: 0) > 0 }.sortedByDescending { it.playsTotal }.take(40)
-    val mix = (top + music.shuffled().take(50)).distinctBy { it.track.key }.take(50).shuffled()
+    // Your Mix: a different blend each time. A few favourites from your most played (picked at random, not
+    // always the same top 40), some favourites, some you haven't heard for a while, and plenty from the rest.
+    // Songs played in the last day are left out when there are enough others.
+    val dayAgo = System.currentTimeMillis() - 86_400_000L
+    val fresh = music.filter { (it.lastPlayedAt ?: 0L) < dayAgo }.let { if (it.size >= 60) it else music }
+    val played = fresh.filter { (it.playsTotal ?: 0) > 0 }
+    val fromTop = played.sortedByDescending { it.playsTotal }.take(150).shuffled().take(12)
+    val favs = fresh.filter { it.favourite == true }.shuffled().take(8)
+    val rediscover = played.sortedBy { it.lastPlayedAt ?: 0L }.take(100).shuffled().take(10)
+    val mix = (fromTop + favs + rediscover + fresh.shuffled().take(50)).distinctBy { it.track.key }.take(50).shuffled()
     val artists = artistsOf(rows)
     val albums = albumsOf(rows)
     val topArtists = artists.filter { it.plays > 0 && it.name.isNotEmpty() }.sortedByDescending { it.plays }.take(n)
