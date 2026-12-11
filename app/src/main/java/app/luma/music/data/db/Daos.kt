@@ -98,6 +98,9 @@ interface StatsDao {
     fun observePlayed(): Flow<List<TrackStatsEntity>>
 
     @Insert suspend fun insertEvent(e: PlayEventEntity)
+    @Insert suspend fun insertEventId(e: PlayEventEntity): Long
+    /** The real listening time of a play, filled in when the song stops (the play itself counts earlier). */
+    @Query("UPDATE play_events SET listenedMs = :ms WHERE id = :id") suspend fun setEventListened(id: Long, ms: Long)
 
     @Query("SELECT * FROM play_events WHERE at >= :since ORDER BY at DESC")
     suspend fun eventsSince(since: Long): List<PlayEventEntity>

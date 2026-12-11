@@ -120,7 +120,8 @@ fun StatsScreen(vm: MainViewModel) {
             FilterChip(showArtists, { showArtists = true }, label = { Text("Artists · ${artists.size}") }, shape = CircleShape)
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
-            item { Text("$total plays" + if (prev) " · from this app's own history" else "", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
+            // Time actually listened (paused and skipped-over parts don't count), not the songs' lengths
+            item { Text("$total plays · ${formatDuration(events.sumOf { it.listenedMs })} " + tr("listened") + if (prev) " · from this app's own history" else "", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
             if (!showArtists) itemsIndexed(ranked.take(200)) { i, (r, n) ->
                 Row(Modifier.fillMaxWidth().clickable { vm.play("Top songs", ranked.take(200).map { it.first.track }, i) }.padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {

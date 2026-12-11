@@ -707,11 +707,18 @@ class PlaybackEngine(
         // seconds (before it could jump to its saved place) used to wipe the place: that's why positions got lost.
         val write = reachedEnd || pos > 0L || nearEnd(lastKnownPos, s.durationMs)
         val listened = s.listenedMs
+        // A play counted part-way through gets the whole time actually listened once the song stops
+        val evId = if (countedEventFor === s) countedEventId else -1L
         scope.launch {
             if (counts) repo.recordPlay(key, listened)
+            else if (evId > 0 && listened > 0) repo.db.stats().setEventListened(evId, listened)
             if (write && (ResumeRules.qualifies(settings.resume, s.durationMs) || pos == 0L)) repo.savePosition(key, pos)
         }
     }
+
+    /** The play event written when this session's song counted, so its listening time can be completed later. */
+    @Volatile private var countedEventFor: ListeningSession? = null
+    @Volatile private var countedEventId: Long = -1L
 
     private fun tick() {
         val s = session ?: return
@@ -721,7 +728,7 @@ class PlaybackEngine(
         s.sample(pos, now(), player.playbackParameters.speed)
         if (settings.playCount.mode != PlayCountMode.FULL_COMPLETION && s.checkCount(settings.playCount)) {
             val key = s.trackKey; val l = s.listenedMs
-            scope.launch { repo.recordPlay(key, l) }
+            scope.launch { val id = repo.recordPlay(key, l); countedEventId = id; countedEventFor = s }
         }
         if (checkpoint.due(now())) saveProgressNow()
         applyVolume(pos)

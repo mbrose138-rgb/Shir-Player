@@ -24,7 +24,7 @@ class Repository(val db: LumaDatabase) {
     }
 
     /** Adds one play, rolling week/month/year counters into the current period first. */
-    suspend fun recordPlay(key: String, listenedMs: Long, now: Long = System.currentTimeMillis()) {
+    suspend fun recordPlay(key: String, listenedMs: Long, now: Long = System.currentTimeMillis()): Long =
         db.withTransaction {
             val s = db.stats().get(key) ?: TrackStatsEntity(key)
             val w = Periods.weekId(now); val m = Periods.monthId(now); val y = Periods.yearId(now)
@@ -38,9 +38,8 @@ class Repository(val db: LumaDatabase) {
                     lastPlayedAt = now,
                 )
             )
-            db.stats().insertEvent(PlayEventEntity(key = key, at = now, listenedMs = listenedMs))
+            db.stats().insertEventId(PlayEventEntity(key = key, at = now, listenedMs = listenedMs))
         }
-    }
 
     suspend fun setFavourite(keys: List<String>, fav: Boolean) {
         keys.forEach { db.stats().ensure(TrackStatsEntity(it)) }
