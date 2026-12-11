@@ -4,7 +4,7 @@
 
 **An offline music player and home screen for Android.** Built by RFKosher.
 
-Shir Player plays the music already on your phone, with no account and nothing sent anywhere. It keeps several queues at once, remembers where each one was, and has a clean Google-style (Material You) look sized for small, tall screens such as a 3.99″ 400×960 Android 13 phone. Hebrew and Yiddish read right to left.
+Shir Player plays the music already on your phone, with no account and nothing sent anywhere. It has a clean Google-style (Material You) look sized for small, tall screens such as a 3.99″ 400×960 Android 13 phone. Hebrew and Yiddish read right to left.
 
 ## Download
 
@@ -13,16 +13,16 @@ Get the newest APK from [Releases](https://github.com/mbrose138-rgb/Shir-Player/
 ## Preview
 
 <p>
-  <img src="docs/images/queues.png" width="240" alt="Queues page with the current queue as one row">
-  &nbsp;
-  <img src="docs/images/queues-dropdown.png" width="240" alt="Drop-down listing every queue">
+  <img src="docs/images/home.png" width="190" alt="Home">
+  <img src="docs/images/artists.png" width="190" alt="Artists">
+  <img src="docs/images/playlists.png" width="190" alt="Playlists">
+  <img src="docs/images/nowplaying.png" width="190" alt="Now Playing">
 </p>
 
-*Design previews of the 0.5 Queues page.*
+*Home, Artists, Playlists and Now Playing.*
 
 ## Features
 
-- **Multiple queues:** each album, artist, folder or playlist you play can get its own queue; switch between them from one row at the top of the Queues page.
 - **Your Mix and Home:** a fresh mix each time, listening stats, album of the day, and an optional launcher mode with a clock.
 - **Library:** songs, albums, artists, genres, folders (phone storage and memory card by name) and playlists, with a letter scroll bar and pull down to rescan.
 - **Sound:** a built-in equaliser per device, ReplayGain, speed and pitch, fades and crossfade, sleep timer.
