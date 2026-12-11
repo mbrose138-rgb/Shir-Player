@@ -415,7 +415,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             PAction("Reset all play counts", "You can undo it for a few seconds afterwards") { vm.confirm("Reset every play count?") { vm.resetAllCounts() } },
         )),
         SettingsPageDef("backup", "Backup and restore", "Shir Player backup, Musicolet import", Icons.Rounded.Backup, listOf(
-            PAction("Back up now", "Settings, stats, history, playlists, queues, notes, lyrics, equaliser") { launch.backup() },
+            PAction("Back up now", "Everything: settings, play counts, ratings, history, playlists, queues, hidden songs, notes, lyrics, equaliser") { launch.backup() },
             PAction("Restore from a backup", "A Shir Player backup, or a Musicolet backup (.zip from Musicolet → Backup and restore)") { launch.restore() },
             PHeader("Automatic backup"),
             choice("Back up automatically", s.autoBackup, { when (it) { AutoBackup.OFF -> "Off"; AutoBackup.DAILY -> "Every day"; AutoBackup.WEEKLY -> "Every week" } }) { v ->

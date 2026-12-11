@@ -1,5 +1,6 @@
 package app.luma.music.ui
 
+import kotlinx.coroutines.flow.first
 import app.luma.music.data.db.TrackExtrasEntity
 import android.content.Intent
 import android.net.Uri
@@ -209,7 +210,10 @@ suspend fun writeBackup(context: android.content.Context, c: app.luma.music.AppC
                 .put("w", s.playsWeek).put("m", s.playsMonth).put("y", s.playsYear).put("wi", s.weekId).put("mi", s.monthId).put("yi", s.yearId)
                 .put("fav", s.favourite).put("favAt", s.favouritedAt).put("speed", s.speed.toDouble()).put("pitch", s.pitch.toDouble())
                 .put("title", s.metaTitle).put("artist", s.metaArtist).put("album", s.metaAlbum).put("dur", s.metaDurationMs)
+                .put("rating", s.rating)
         }).toString(),
+        // Songs hidden from the library (0.5: the backup now holds everything)
+        "hidden.json" to JSONArray(db.tracks().observeHidden().first().map { it.key }).toString(),
         "history.json" to JSONArray(db.stats().allEvents().map { JSONObject().put("k", it.key).put("at", it.at).put("ms", it.listenedMs) }).toString(),
         "playlists.json" to JSONArray(db.playlists().all().map { p ->
             JSONObject().put("name", p.name).put("items", JSONArray(db.playlists().items(p.id).map {
@@ -269,9 +273,11 @@ fun MainViewModel.restoreFrom(uri: Uri) = viewModelScope.launch {
                     pitch = if (e.pitch > 0) e.pitch else o.optDouble("pitch", 0.0).toFloat(),
                     metaTitle = e.metaTitle.ifEmpty { o.optString("title") }, metaArtist = e.metaArtist.ifEmpty { o.optString("artist") },
                     metaAlbum = e.metaAlbum.ifEmpty { o.optString("album") }, metaDurationMs = maxOf(e.metaDurationMs, o.optLong("dur")),
+                    rating = if (e.rating > 0) e.rating else o.optInt("rating"),
                 )
             })
         }
+        files["hidden.json"]?.let { t -> val a = JSONArray(t); db.tracks().setHidden((0 until a.length()).map { a.getString(it) }, true) }
         files["history.json"]?.let { t ->
             val a = JSONArray(t); db.stats().clearEvents()
             db.stats().insertEvents((0 until a.length()).map { i -> val o = a.getJSONObject(i); PlayEventEntity(key = o.getString("k"), at = o.getLong("at"), listenedMs = o.optLong("ms")) })
