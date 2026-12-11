@@ -2,7 +2,12 @@
 
 Newest first. Each batch is one set of uploads to GitHub.
 
-## 0.5.0 (next upload)
+## 0.5.1
+
+### Latest additions
+- New app icon: a bold round play button in Material You blue, with a one-colour version for themed icons.
+
+## 0.5.0
 
 ### Latest additions
 - Queues page redesigned: the open queue is one row at the top; tap it or pull it down for a drop-down of every queue (drag to reorder, ✕ to close, Rename, Duplicate, Clear).

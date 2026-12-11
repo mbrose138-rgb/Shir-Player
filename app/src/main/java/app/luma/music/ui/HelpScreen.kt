@@ -21,6 +21,9 @@ import androidx.compose.ui.unit.dp
 import app.luma.music.BuildConfig
 
 private val WHATS_NEW = listOf(
+    "0.5.1" to listOf(
+        "New app icon: a bold round play button in Material You blue, with a one-colour version for themed icons",
+    ),
     "0.5" to listOf(
         "Queues page redesigned: the open queue is one row at the top; tap it or pull it down for a drop-down of every queue (drag to reorder, ✕ to close, Rename, Duplicate, Clear)",
         "Queues page uses the app's own colours instead of the album art's",
