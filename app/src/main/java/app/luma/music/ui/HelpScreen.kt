@@ -19,6 +19,20 @@ import androidx.compose.ui.unit.dp
 import app.luma.music.BuildConfig
 
 private val WHATS_NEW = listOf(
+    "0.5" to listOf(
+        "Queues page redesigned: the open queue is one row at the top; tap it or pull it down for a drop-down of every queue (drag to reorder, ✕ to close, Rename, Duplicate, Clear)",
+        "Queues page uses the app's own colours instead of the album art's",
+        "New up-and-down icon for moving songs in the queue",
+        "Swipe up on the bar at the bottom of Now Playing to open the queues; they slide up over the player",
+        "New option: Multiple queues. Off = one queue only, and the Queues page shows just the current queue",
+        "Remembering each song's position is now off by default; switch it on in developer mode, with a minutes slider for which songs",
+        "Skip buttons show only on songs longer than 20 minutes by default; change the minutes with a slider and − / + buttons",
+        "Changing songs no longer flashes the player buttons: the old colours stay until the new artwork has loaded",
+        "Fixed: songs without their own artwork could show another song's picture",
+        "Album artists tab is hidden by default (Settings → Look → Library tabs)",
+        "Removed: the \"When I tap the artwork\" choice, earphone double/triple click choices, and a playlist for each headphone",
+        "Speed engine and Speed sound now sit under Settings → Playback → Speed, for everyone",
+    ),
     "0.4" to listOf(
         "Fuller speed sound by default, plus a Speed sound choice (Fuller, Balanced, Sharper)",
         "Speed engine choice: Music quality, Android's built-in (like Musicolet) or Standard",
