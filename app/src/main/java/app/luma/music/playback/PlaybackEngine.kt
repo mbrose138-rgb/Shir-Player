@@ -271,7 +271,7 @@ class PlaybackEngine(
             val existing = repo.db.queues().queues().firstOrNull { it.name == source }
             when {
                 // "One queue" mode, an empty player, or replaying the queue that's already active
-                !settings.newQueuePerSource || current == null || player.mediaItemCount == 0 || current.name == source -> {
+                !settings.multipleQueues || !settings.newQueuePerSource || current == null || player.mediaItemCount == 0 || current.name == source -> {
                     if (current != null && current.name != source) repo.db.queues().rename(current.id, source)
                     playTracks(list, startIndex, shuffle)
                 }
@@ -947,13 +947,10 @@ class PlaybackEngine(
         }
         eq.attach(player.audioSessionId) { settings.eqPerDevice }
         eq.onHeadsetConnected = { bt, wired ->
-            val name = eq.currentOutputName()
-            if (settings.devicePlaylists.containsKey(name)) onDeviceConnected?.invoke(name)
-            else {
-                val wanted = (bt && settings.resumeOnBluetoothConnect) || (wired && (settings.resumeOnAuxConnect || settings.resumeOnHeadsetConnect))
-                val allowed = !settings.resumeOnlyIfPausedByDisconnect || pausedByDisconnect
-                if (wanted && allowed && player.mediaItemCount > 0 && !player.isPlaying) player.play()
-            }
+            // (A playlist for each device was removed in 0.5: connecting only resumes, if switched on.)
+            val wanted = (bt && settings.resumeOnBluetoothConnect) || (wired && (settings.resumeOnAuxConnect || settings.resumeOnHeadsetConnect))
+            val allowed = !settings.resumeOnlyIfPausedByDisconnect || pausedByDisconnect
+            if (wanted && allowed && player.mediaItemCount > 0 && !player.isPlaying) player.play()
             pausedByDisconnect = false
         }
         context.contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI, true, volumeObserver)

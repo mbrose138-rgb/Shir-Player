@@ -105,14 +105,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
-        // A device with its own playlist (Settings → Headset) starts that playlist when it connects
-        engine.onDeviceConnected = { name -> settings.value.devicePlaylists[name]?.let { playPlaylist(it) } }
         // Older versions saved "every section on": hide Pinned, Recently added and Never played once, like a new install
         viewModelScope.launch {
             val s0 = c.settings.flow.first()
             if (!s0.homeDefaultsApplied) updateSettings { it.copy(homeHidden = it.homeHidden + setOf("pinned", "recent", "never"), homeDefaultsApplied = true) }
             // Positions are remembered for every song now (the old default only kept songs longer than 10 minutes)
-            if (!s0.resumeAllApplied) updateSettings { it.copy(resume = it.resume.copy(enabled = true, minTrackDurationMs = 0L), resumeAllApplied = true) }
+            // 0.5: remembering positions is off unless switched on in developer mode (once, for settings from older versions)
+            if (!s0.resumeOffApplied) updateSettings { it.copy(resume = it.resume.copy(enabled = false), resumeAllApplied = true, resumeOffApplied = true) }
+            // 0.5: the Album artists tab is hidden by default (Settings → Look → Library tabs brings it back)
+            if (!s0.albumArtistTabDefaultApplied) updateSettings { it.copy(hiddenLibraryTabs = it.hiddenLibraryTabs + "Album artists", albumArtistTabDefaultApplied = true) }
         }
         // Folder artwork lookup: which folder each album lives in
         viewModelScope.launch { library.collect { rows -> FolderArt.folders = rows.associate { it.track.albumId to it.track.folder } } }

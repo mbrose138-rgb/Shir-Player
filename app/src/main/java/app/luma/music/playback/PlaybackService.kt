@@ -311,8 +311,8 @@ private class MediaButtons(private val engine: PlaybackEngine) {
     private var clicks = 0
     private val fire = Runnable {
         val n = clicks; clicks = 0
-        val s = engine.currentSettings()
-        when (n) { 1 -> engine.togglePlay(); 2 -> run(s.headsetDoubleClick); else -> run(s.headsetTripleClick) }
+        // Fixed since 0.5 (the setting was removed): double click = next song, triple click = previous song
+        when (n) { 1 -> engine.togglePlay(); 2 -> run(app.luma.music.data.HeadsetAction.NEXT); else -> run(app.luma.music.data.HeadsetAction.PREVIOUS) }
     }
 
     private fun run(a: app.luma.music.data.HeadsetAction) = when (a) {

@@ -45,7 +45,8 @@ enum class GroupSort { NAME, SONGS, PLAYS }
 @Serializable
 data class AppSettings(
     // Resume position + play count (user-required)
-    val resume: ResumePolicy = ResumePolicy(),
+    /** Remembering each song's position is off unless switched on in developer mode. */
+    val resume: ResumePolicy = ResumePolicy(enabled = false),
     val playCount: PlayCountPolicy = PlayCountPolicy(),
 
     // Library
@@ -58,7 +59,9 @@ data class AppSettings(
     val groupAlbumsByAlbumArtist: Boolean = true,
     val ignoreArticlesInSort: Boolean = true,
     val titleFromFileName: Boolean = false,
-    val hiddenLibraryTabs: Set<String> = emptySet(),
+    val hiddenLibraryTabs: Set<String> = setOf("Album artists"),
+    /** Set once the Album artists tab has been hidden for settings saved by older versions. */
+    val albumArtistTabDefaultApplied: Boolean = false,
     /** Strip website names and similar clutter from tags when scanning (Musicolet 4.0.2). */
     val hideTagClutter: Boolean = false,
     val recentlyAddedDays: Int = 30,
@@ -147,6 +150,10 @@ data class AppSettings(
     val homeDefaultsApplied: Boolean = false,
     /** One-time switch: every song remembers its position (before, only songs over 10 minutes did). */
     val resumeAllApplied: Boolean = false,
+    /** One-time switch (0.5): remembering positions turned off, now a developer option. */
+    val resumeOffApplied: Boolean = false,
+    /** Several queues (off = one queue only: playing a list replaces it). */
+    val multipleQueues: Boolean = true,
     /** Library tabs in the order chosen in Settings → Library tabs. */
     val libraryTabOrder: List<String> = emptyList(),
     /** "Hide from library" in song menus (off by default). */
@@ -233,7 +240,7 @@ data class AppSettings(
     /** Next/Previous behave like fast-forward/rewind (Musicolet 6.14): useful for headphones and car controls. */
     val nextPrevMode: NextPrevMode = NextPrevMode.SKIP,
     /** Extra ⏪/⏩ buttons in the player (Musicolet 6.9). */
-    val ffRwButtons: FfRwButtons = FfRwButtons.ALWAYS,
+    val ffRwButtons: FfRwButtons = FfRwButtons.LONG_AUDIO_ONLY,
     val longAudioMinutes: Int = 20,
     val repeatUi: ControlsUi = ControlsUi.SIMPLE,
     val speedUi: ControlsUi = ControlsUi.SIMPLE,
@@ -346,5 +353,6 @@ class SettingsRepository(private val context: Context) {
         lyricsTextSizeSp = s.lyricsTextSizeSp.coerceIn(12, 32),
         recentSleepMinutes = s.recentSleepMinutes.distinct().take(3),
         replayGainPreampDb = s.replayGainPreampDb.coerceIn(-15f, 15f),
+        longAudioMinutes = s.longAudioMinutes.coerceIn(1, 180),
     )
 }

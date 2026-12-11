@@ -108,7 +108,8 @@ sealed interface Pref { val title: String }
 data class PHeader(override val title: String) : Pref
 data class PSwitch(override val title: String, val sub: String?, val value: Boolean, val enabled: Boolean = true, val set: (Boolean) -> Unit) : Pref
 data class PChoice(override val title: String, val options: List<String>, val selected: Int, val descriptions: List<String?> = emptyList(), val enabled: Boolean = true, val set: (Int) -> Unit) : Pref
-data class PSlider(override val title: String, val valueText: (Float) -> String, val value: Float, val range: ClosedFloatingPointRange<Float>, val steps: Int = 0, val enabled: Boolean = true, val set: (Float) -> Unit) : Pref
+/** [plusMinus] > 0 adds − and + buttons either side of the slider that move it by that much. */
+data class PSlider(override val title: String, val valueText: (Float) -> String, val value: Float, val range: ClosedFloatingPointRange<Float>, val steps: Int = 0, val enabled: Boolean = true, val plusMinus: Float = 0f, val set: (Float) -> Unit) : Pref
 data class PAction(override val title: String, val sub: String?, val run: () -> Unit) : Pref
 data class PNav(override val title: String, val sub: String?, val page: String) : Pref
 data class PCustom(override val title: String, val content: @Composable () -> Unit) : Pref
@@ -192,7 +193,6 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
     val u: ((AppSettings) -> AppSettings) -> Unit = { f -> vm.updateSettings(f) }
     val ctx = LocalContext.current
     val devices by vm.devices.collectAsStateWithLifecycle()
-    val longOpts = listOf(1, 2, 3, 5, 10, 20, 30, 60)
     val startupLists by vm.playlists.collectAsStateWithLifecycle()
     // One switch per Home section (Settings → Home & launcher → Home sections)
     val sectionSwitches = HOME_SECTIONS.map { (id, name) ->
@@ -255,8 +255,6 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
                 u { it.copy(language = I18n.CHOICES[i].first) }
             },
             PSwitch("Developer mode", if (s.developerMode) "Every setting is shown" else "Off: only the everyday settings are shown. Turn on to see all the extras", s.developerMode) { v -> u { it.copy(developerMode = v) } },
-            PChoice("When I tap the artwork", listOf("Do nothing", "Play / pause", "Show it full size", "Change the artwork"), s.artTapAction.coerceIn(0, 3),
-                listOf(null, null, null, "Opens the tag editor for the song")) { i -> u { it.copy(artTapAction = i) } },
             PSwitch("\"Save queue as playlist\" in the player menu", "Adds it to the ⋮ menu on Now Playing", s.saveQueueInMenu) { v -> u { it.copy(saveQueueInMenu = v) } },
             PSwitch("Hold previous / next to rewind / fast-forward", "In the player. Off: holding does nothing", s.holdToSeek) { v -> u { it.copy(holdToSeek = v) } },
             PSwitch("Confirm before exiting", "Press Back twice to leave the app", s.confirmExit) { v -> u { it.copy(confirmExit = v) } },
@@ -292,7 +290,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             msChoice("Fast-forward step", s.seekForwardMs, listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 300_000L)) { v -> u { it.copy(seekForwardMs = v) } },
             msChoice("Rewind step", s.seekBackMs, listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 300_000L)) { v -> u { it.copy(seekBackMs = v) } },
             choice("Skip buttons in player (rewind / forward)", s.ffRwButtons, { when (it) { FfRwButtons.NEVER -> "Off"; FfRwButtons.ALWAYS -> "On for all songs"; FfRwButtons.LONG_AUDIO_ONLY -> "Only for songs longer than the time below" } }) { v -> u { it.copy(ffRwButtons = v) } },
-            PChoice("Only show for songs longer than", longOpts.map { "$it min" }, longOpts.indexOf(s.longAudioMinutes), enabled = s.ffRwButtons == FfRwButtons.LONG_AUDIO_ONLY) { i -> u { it.copy(longAudioMinutes = longOpts[i]) } },
+            PSlider("Only show for songs longer than", { "${it.toInt()} min" }, s.longAudioMinutes.toFloat(), 1f..120f, enabled = s.ffRwButtons == FfRwButtons.LONG_AUDIO_ONLY, plusMinus = 1f) { v -> u { it.copy(longAudioMinutes = v.toInt()) } },
             choice("Repeat button", s.repeatUi, { if (it == ControlsUi.SIMPLE) "Simple: tap to cycle" else "Advanced: tap for all options" }) { v -> u { it.copy(repeatUi = v) } },
             choice("Speed control", s.speedUi, { if (it == ControlsUi.SIMPLE) "Simple: slider with − and +" else "Advanced: exact speed and pitch" }) { v -> u { it.copy(speedUi = v) } },
             PSwitch("Skip silence", "For every song. To skip silence in one song only, use its Now Playing menu", s.skipSilence) { v -> u { it.copy(skipSilence = v) } },
@@ -334,7 +332,8 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             },
         )),
         SettingsPageDef("queues", "Queues", "Multiple queues, shuffle, duplicates", Icons.AutoMirrored.Rounded.QueueMusic, listOf(
-            PSwitch("A new queue for each folder, album, artist or playlist", "Off: playing a list replaces the current queue", s.newQueuePerSource) { v -> u { it.copy(newQueuePerSource = v) } },
+            PSwitch("Multiple queues", "Off: one queue only. Playing a list replaces it, and the Queues page shows just the current queue", s.multipleQueues) { v -> u { it.copy(multipleQueues = v) } },
+            PSwitch("A new queue for each folder, album, artist or playlist", "Off: playing a list replaces the current queue", s.newQueuePerSource, s.multipleQueues) { v -> u { it.copy(newQueuePerSource = v) } },
             choice("When a queue with that name already exists", s.queueNameConflict, { when (it) { QueueNameConflict.ASK -> "Ask every time"; QueueNameConflict.REPLACE -> "Replace its songs"; QueueNameConflict.MERGE -> "Merge: add missing songs"; QueueNameConflict.NEW_QUEUE -> "Make another queue" } }, enabled = s.newQueuePerSource) { v -> u { it.copy(queueNameConflict = v) } },
             PSlider("Queues to keep", { "${it.toInt()} newest" }, s.maxQueues.toFloat(), 1f..30f, 28) { v -> u { it.copy(maxQueues = v.toInt()) } },
             PSwitch("Continue other queues from where they left off", "When switching to the next or previous queue", s.resumeQueueFromLastPosition) { v -> u { it.copy(resumeQueueFromLastPosition = v) } },
@@ -346,7 +345,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
         SettingsPageDef("resume", "Resume and play count", "Song positions, what counts as a play", Icons.Rounded.History, listOf(
             PHeader("Resume position"),
             PSwitch("Remember position in each song", "Long songs, audiobooks and podcasts continue where you left off", s.resume.enabled) { v -> u { it.copy(resume = it.resume.copy(enabled = v)) } },
-            msChoice("Only for songs longer than", s.resume.minTrackDurationMs, listOf(0L, 60_000L, 180_000L, 300_000L, 600_000L, 900_000L, 1_200_000L, 1_800_000L, 3_600_000L), enabled = s.resume.enabled) { v -> u { it.copy(resume = it.resume.copy(minTrackDurationMs = v)) } },
+            PSlider("Only for songs longer than", { if (it < 1f) "All songs" else "${it.toInt()} min" }, s.resume.minTrackDurationMs / 60_000f, 0f..120f, enabled = s.resume.enabled, plusMinus = 1f) { v -> u { it.copy(resume = it.resume.copy(minTrackDurationMs = v.toLong() * 60_000L)) } },
             PSwitch("Resume without asking", "Off: ask \"Resume from 12:34?\" when the song starts", s.resume.resumeWithoutAsking, s.resume.enabled) { v -> u { it.copy(resume = it.resume.copy(resumeWithoutAsking = v)) } },
             msChoice("Save position every", s.resume.checkpointIntervalMs, listOf(1_000L, 2_000L, 5_000L, 10_000L, 30_000L), enabled = s.resume.enabled) { v -> u { it.copy(resume = it.resume.copy(checkpointIntervalMs = v)) } },
             msChoice("Forget position this close to the end", s.resume.nearEndClearMs, listOf(0L, 5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 120_000L), enabled = s.resume.enabled) { v -> u { it.copy(resume = it.resume.copy(nearEndClearMs = v)) } },
@@ -373,8 +372,6 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             PSwitch("Let the last song finish", null, s.sleepFinishLastSong) { v -> u { it.copy(sleepFinishLastSong = v) } },
         )),
         SettingsPageDef("headset", "Headphones and Bluetooth", "Button clicks", Icons.Rounded.Headphones, listOf(
-            choice("Double click", s.headsetDoubleClick, ::headsetLabel) { v -> u { it.copy(headsetDoubleClick = v) } },
-            choice("Triple click", s.headsetTripleClick, ::headsetLabel) { v -> u { it.copy(headsetTripleClick = v) } },
             msChoice("Time between clicks", s.headsetClickWindowMs, listOf(250L, 300L, 400L, 500L, 700L), { "$it ms" }) { v -> u { it.copy(headsetClickWindowMs = v) } },
         )),
         SettingsPageDef("audio", "Audio", "Equaliser, ReplayGain", Icons.Rounded.Equalizer, listOf(
@@ -442,12 +439,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             },
             PSwitch("Hide status and navigation bars on Home", "Launcher mode: full-screen Home. Swipe from the edge to show them for a moment", s.hideSystemBarsOnHome) { v -> u { it.copy(hideSystemBarsOnHome = v) } },
             PSwitch("Large lock screen buttons", "Bigger play and skip buttons on the Shir Player lock screen", s.lockScreenLargeButtons) { v -> u { it.copy(lockScreenLargeButtons = v) } },
-        ) + devices.filter { !it.name.startsWith("__") && it.name != "Phone speaker" }.map { d ->
-            PChoice("Play when ${d.name} connects", listOf("Nothing (normal resume)") + startupLists.map { it.name },
-                (startupLists.indexOfFirst { it.id == s.devicePlaylists[d.name] } + 1).coerceAtLeast(0)) { i ->
-                u { it.copy(devicePlaylists = if (i == 0) it.devicePlaylists - d.name else it.devicePlaylists + (d.name to startupLists[i - 1].id)) }
-            }
-        }),
+        )),
     )
     return arrangeLikeMusicolet(raw, forceAll || s.developerMode)
 }
@@ -523,13 +515,13 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         (if (dev) listOf(PHeader("Menus"), PNav("Song menu", "Switch options on or off and drag them into order", "songmenu")) else emptyList()))
 
     val nowPlaying = SettingsPageDef("nowplaying", "Now Playing", "Artwork tap, gestures, skip buttons", ic.PlayCircle,
-        listOf<Pref>(PHeader("Artwork and gestures")) + pick("When I tap the artwork", "Swipe down to close the player", "Swipe the artwork to change song",
+        listOf<Pref>(PHeader("Artwork and gestures")) + pick("Swipe down to close the player", "Swipe the artwork to change song",
             "Vibrate on play, skip and long press") +
         PHeader("Skip buttons") + pick("Skip buttons in player (rewind / forward)", "Only show for songs longer than") +
         d("Hold previous / next to rewind / fast-forward", "\"Save queue as playlist\" in the player menu", "Player buttons bar", "Keep screen on in player", "Volume slider in player"))
 
     val playback = SettingsPageDef("playback", "Playback", "Speed, fades, sleep timer" + if (dev) ", buttons, shuffle" else "", ic.PlayCircle,
-        listOf<Pref>(PHeader("Speed")) + pick("Speed control") + d("Music-quality speed changes") +
+        listOf<Pref>(PHeader("Speed")) + pick("Speed control", "Speed engine", "Speed sound") +
         PHeader("Between songs") + pick("Fade between songs", "Crossfade") + d("Fade length", "Fade curve", "Fade on play and pause", "Pause after each song", "Skip silence") +
         PHeader("Sleep timer") + pick("Fade out at the end", "Let the last song finish") +
         PHeader("Volume") + pick("Volume steps") +
@@ -542,14 +534,10 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         dh("Volume") + d("Pause when the volume is muted", "Resume when unmuted", "Warn instead of playing at zero volume") +
         dh("ReplayGain") + d("ReplayGain", "Pre-amp", "Prevent clipping"))
 
-    val headset = SettingsPageDef("headset", "Headphones and Bluetooth", "Plugging in, a playlist for each device", ic.Headphones,
+    val headset = SettingsPageDef("headset", "Headphones and Bluetooth", "Plugging in and unplugging", ic.Headphones,
         listOf<Pref>(PHeader("Connecting and disconnecting")) + pick("Pause when disconnected", "Resume when Bluetooth connects", "Resume when aux connects") +
             d("Resume only if paused by the disconnection") +
-        PHeader("Playlist for each device") + starts("Play when ").ifEmpty { listOf<Pref>(PCustom("Play when (none yet)") {
-            Text("Connect your Bluetooth headphones or speaker once; it then appears here so you can give it a playlist.",
-                Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }) } +
-        dh("Earphone buttons") + d("Double click", "Triple click", "Time between clicks"))
+        dh("Earphone buttons") + d("Time between clicks"))
 
     val library = SettingsPageDef("library", "Library", "Scanning, excluded folders, artwork" + if (dev) ", tags" else "", ic.LibraryMusic,
         listOf<Pref>(PHeader("Scanning")) + starts("Rescan music now") + starts("Scanning") + pick("Only scan when I ask", "Excluded folders", "Folder artwork", "SD card access") +
@@ -559,10 +547,10 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         dh("Maintenance") + d("Force full rescan", "All files access") + dStarts("Calculat"))
 
     val queuesResume = SettingsPageDef("resume", "Queues, resume and play counts", "Song positions, audiobooks, what counts as a play", ic.History,
-        listOf<Pref>(PHeader("Resume")) + pick("Remember position in each song", "Audiobook mode") +
-        d("Only for songs longer than", "Resume without asking", "Save position every", "Forget position this close to the end") +
+        // Remembering positions is a developer option since 0.5 (off by default)
+        dh("Resume") + d("Remember position in each song", "Only for songs longer than", "Audiobook mode", "Resume without asking", "Save position every", "Forget position this close to the end") +
         PHeader("Play count") + pick("A play counts after") + d("Share of the song", "Listening time") +
-        dh("Queues") + d("A new queue for each folder, album, artist or playlist", "When a queue with that name already exists", "Queues to keep",
+        PHeader("Queues") + pick("Multiple queues") + d("A new queue for each folder, album, artist or playlist", "When a queue with that name already exists", "Queues to keep",
             "Continue other queues from where they left off", "Reshuffle a queue when it ends", "When a queue ends", "Allow the same song twice in a queue"))
 
     val notif = SettingsPageDef("notification", "Notification and lock screen", "Notification buttons, lock screen" + if (dev) ", widgets" else "", ic.Notifications,
@@ -729,7 +717,17 @@ private fun PrefRow(vm: MainViewModel, p: Pref) {
                     Text(tr(p.title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = if (p.enabled) cs.onSurface else cs.onSurfaceVariant)
                     Text(p.valueText(v), style = MaterialTheme.typography.bodySmall, color = cs.primary)
                 }
-                Slider(v, { v = it }, valueRange = p.range, steps = p.steps, enabled = p.enabled, onValueChangeFinished = { p.set(v) })
+                if (p.plusMinus > 0f) Row(verticalAlignment = Alignment.CenterVertically) {
+                    fun nudge(by: Float) { v = (v + by).coerceIn(p.range.start, p.range.endInclusive); p.set(v) }
+                    androidx.compose.material3.FilledTonalIconButton({ nudge(-p.plusMinus) }, enabled = p.enabled && v > p.range.start) {
+                        Icon(androidx.compose.material.icons.Icons.Rounded.Remove, tr("Less"))
+                    }
+                    Slider(v, { v = kotlin.math.round(it / p.plusMinus) * p.plusMinus }, Modifier.weight(1f).padding(horizontal = 6.dp), valueRange = p.range,
+                        enabled = p.enabled, onValueChangeFinished = { p.set(v) })
+                    androidx.compose.material3.FilledTonalIconButton({ nudge(p.plusMinus) }, enabled = p.enabled && v < p.range.endInclusive) {
+                        Icon(androidx.compose.material.icons.Icons.Rounded.Add, tr("More"))
+                    }
+                } else Slider(v, { v = it }, valueRange = p.range, steps = p.steps, enabled = p.enabled, onValueChangeFinished = { p.set(v) })
             }
         }
         is PAction -> Column(Modifier.fillMaxWidth().clickable { p.run() }.padding(horizontal = 20.dp, vertical = 12.dp)) {
