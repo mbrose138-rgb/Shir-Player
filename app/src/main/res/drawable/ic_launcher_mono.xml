@@ -1,6 +1,0 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- One-colour version for Android 13+ themed icons: the circle with the play shape cut out -->
-    <path android:fillColor="#FF000000" android:fillType="evenOdd"
-        android:pathData="M54,32a22,22 0,1 0,0.01 0z M48,42.2 Q46.5,41.3 46.5,43 L46.5,65 Q46.5,66.7 48,65.8 L65,55.2 Q66.4,54 65,52.8 Z"/>
-</vector>
