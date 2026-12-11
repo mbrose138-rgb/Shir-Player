@@ -1,5 +1,7 @@
 package app.luma.music.ui
 
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -720,12 +722,12 @@ private fun PrefRow(vm: MainViewModel, p: Pref) {
                 if (p.plusMinus > 0f) Row(verticalAlignment = Alignment.CenterVertically) {
                     fun nudge(by: Float) { v = (v + by).coerceIn(p.range.start, p.range.endInclusive); p.set(v) }
                     androidx.compose.material3.FilledTonalIconButton({ nudge(-p.plusMinus) }, enabled = p.enabled && v > p.range.start) {
-                        Icon(androidx.compose.material.icons.Icons.Rounded.Remove, tr("Less"))
+                        Icon(Icons.Rounded.Remove, tr("Less"))
                     }
                     Slider(v, { v = kotlin.math.round(it / p.plusMinus) * p.plusMinus }, Modifier.weight(1f).padding(horizontal = 6.dp), valueRange = p.range,
                         enabled = p.enabled, onValueChangeFinished = { p.set(v) })
                     androidx.compose.material3.FilledTonalIconButton({ nudge(p.plusMinus) }, enabled = p.enabled && v < p.range.endInclusive) {
-                        Icon(androidx.compose.material.icons.Icons.Rounded.Add, tr("More"))
+                        Icon(Icons.Rounded.Add, tr("More"))
                     }
                 } else Slider(v, { v = it }, valueRange = p.range, steps = p.steps, enabled = p.enabled, onValueChangeFinished = { p.set(v) })
             }

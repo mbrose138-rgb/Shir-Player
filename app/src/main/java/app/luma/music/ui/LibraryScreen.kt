@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
@@ -484,10 +486,31 @@ private fun commonFolder(folders: List<String>): String {
     return prefix.joinToString("/")
 }
 
+/** The storage a folder lives on: the phone's own storage or a memory card's top folder. */
+private fun volumeRootOf(f: String): String? = when {
+    f.startsWith("/storage/emulated/0") -> "/storage/emulated/0"
+    f.startsWith("/storage/") -> "/storage/" + f.removePrefix("/storage/").substringBefore('/')
+    else -> null
+}
+
+/** The name Android gives a storage, e.g. "Internal shared storage" or "SanDisk SD card". */
+private fun storageName(ctx: android.content.Context, root: String): String {
+    val internal = root == "/storage/emulated/0"
+    val named = runCatching {
+        ctx.getSystemService(android.os.storage.StorageManager::class.java)?.getStorageVolume(java.io.File(root))?.getDescription(ctx)
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+    return named ?: if (internal) "Internal storage" else "SD card"
+}
+
 @Composable
 private fun FoldersPage(vm: MainViewModel, rows: List<TrackRow>) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val folders = remember(rows) { rows.map { it.track.folder }.distinct() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // Phone storage and memory card shown by name instead of /storage/emulated/0 and /storage/1A2B-3C4D
+    val volumes = remember(folders) { folders.mapNotNull { volumeRootOf(it) }.distinct().sortedBy { if (it == "/storage/emulated/0") "" else it } }
+    val volName = remember(volumes) { volumes.associateWith { storageName(ctx, it) } }
+    fun pretty(f: String): String = volumes.firstOrNull { f == it || f.startsWith("$it/") }?.let { v -> volName[v] + f.removePrefix(v) } ?: f
     if (!settings.foldersAsTree) {
         var query by rememberSaveable { mutableStateOf("") }
         val counts = remember(rows) { rows.groupingBy { it.track.folder }.eachCount() }
@@ -508,7 +531,7 @@ private fun FoldersPage(vm: MainViewModel, rows: List<TrackRow>) {
                 .filter { matchesQuery(query, it.substringAfterLast('/'), it) }
             if (ordered.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
             items(ordered) { f ->
-                FolderRow(f.substringAfterLast('/'), "${counts[f]} songs · ${f.substringBeforeLast('/')}") {
+                FolderRow(f.substringAfterLast('/'), "${counts[f]} songs · ${pretty(f.substringBeforeLast('/'))}") {
                     vm.open(Screen.Detail(ListKind.FOLDER, f, f.substringAfterLast('/')))
                 }
             }
@@ -517,19 +540,30 @@ private fun FoldersPage(vm: MainViewModel, rows: List<TrackRow>) {
     }
     val root = remember(folders) { commonFolder(folders) }
     var path by rememberSaveable { mutableStateOf<String?>(null) }
+    // Music on both the phone and a memory card: the top level lists the two storages by name
+    val multi = volumes.size > 1
+    val atTop = multi && path == null
     val cur = path ?: root
-    val children = remember(folders, cur) {
-        folders.filter { it.startsWith("$cur/") }.map { it.removePrefix("$cur/").substringBefore('/') }.distinct().sortedBy { it.lowercase() }
+    val children = remember(folders, cur, atTop) {
+        if (atTop) emptyList()
+        else folders.filter { it.startsWith("$cur/") }.map { it.removePrefix("$cur/").substringBefore('/') }.distinct().sortedBy { it.lowercase() }
     }
-    val here = remember(rows, cur) { rows.filter { it.track.folder == cur }.sortedBy { it.track.path.substringAfterLast('/').lowercase() } }
+    val here = remember(rows, cur, atTop) { if (atTop) emptyList() else rows.filter { it.track.folder == cur }.sortedBy { it.track.path.substringAfterLast('/').lowercase() } }
     TrackList(vm, here, cur.substringAfterLast('/').ifEmpty { "Folder" }, Modifier.fillMaxSize(),
         subtitle = { it.track.path.substringAfterLast('/') }, header = {
         item {
-            SectionLabel(cur.removePrefix(root).ifEmpty { "/" }.let { if (it.startsWith("/")) it else "/$it" }) {
+            SectionLabel(if (atTop) tr("Storage") else if (volumes.any { cur == it || cur.startsWith("$it/") }) pretty(cur)
+                else cur.removePrefix(root).ifEmpty { "/" }.let { if (it.startsWith("/")) it else "/$it" }) {
                 TextButton({ vm.updateSettings { it.copy(foldersAsTree = false) } }) { Text("Flat view") }
             }
         }
-        if (cur != root) item { FolderRow("..", "Up", Icons.AutoMirrored.Rounded.ArrowBack) { path = cur.substringBeforeLast('/').takeIf { it.length >= root.length } } }
+        if (atTop) items(volumes) { v ->
+            val n = rows.count { it.track.folder == v || it.track.folder.startsWith("$v/") }
+            FolderRow(volName[v] ?: v, "$n songs", if (v == "/storage/emulated/0") Icons.Rounded.PhoneAndroid else Icons.Rounded.SdCard) { path = v }
+        }
+        if (!atTop && (cur != root || multi)) item { FolderRow("..", "Up", Icons.AutoMirrored.Rounded.ArrowBack) {
+            path = if (multi && cur in volumes) null else cur.substringBeforeLast('/').takeIf { it.length >= root.length }
+        } }
         items(children) { c ->
             val full = "$cur/$c"
             val n = rows.count { it.track.folder == full || it.track.folder.startsWith("$full/") }

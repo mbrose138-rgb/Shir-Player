@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -175,7 +176,7 @@ fun QueuesView(vm: MainViewModel) {
         Row(Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(card)
             .then(if (multi) Modifier.clickable { dropOpen = true }.pointerInput(Unit) {
                 var pulled = 0f
-                androidx.compose.foundation.gestures.detectVerticalDragGestures(onDragStart = { pulled = 0f }) { ch, dy ->
+                detectVerticalDragGestures(onDragStart = { pulled = 0f }) { ch, dy ->
                     pulled += dy; if (pulled > 24f) { ch.consume(); dropOpen = true }
                 }
             } else Modifier)
