@@ -237,7 +237,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             PAction("Default home app", "Open Android's setting to pick which app is the home screen") { Launcher.openHomeSettings(vm.getApplication<android.app.Application>()) },
             PAction("All apps", "The list of every app on the phone (also the grid button on Home)") { vm.open(Screen.Apps) },
             PAction("Edit Home", "Switch sections on or off, drag them into order, or reset. Also: long-press any section title on Home") { vm.open(Screen.EditHome) },
-            PAction("Reset Home", "Back to the default order and the default sections") { u { it.copy(homeOrder = emptyList(), homeHidden = app.luma.music.data.AppSettings().homeHidden) } },
+            PAction("Reset Home", "Back to the default order and the default sections") { u { it.copy(homeOrder = emptyList(), homeHidden = app.luma.music.data.AppSettings().homeHidden, homeHiddenTiles = emptySet()) } },
             PSwitch("Lock Home layout", "No long-press editing or pinning on Home", s.homeLayoutLocked) { v -> u { it.copy(homeLayoutLocked = v) } },
             PChoice("Items per shelf", listOf("6", "10", "15", "20"), listOf(6, 10, 15, 20).indexOf(s.shelfSize).coerceAtLeast(0)) { i -> u { it.copy(shelfSize = listOf(6, 10, 15, 20)[i]) } },
             PChoice("Album of the day comes from", listOf("Albums not played lately", "Albums with favourites", "Any album"), s.albumOfDaySource.coerceIn(0, 2)) { i -> u { it.copy(albumOfDaySource = i) } },
@@ -293,8 +293,11 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             choice("Headphone and car next/previous buttons", s.nextPrevMode, { when (it) { NextPrevMode.SKIP -> "Skip songs"; NextPrevMode.SEEK_FROM_MEDIA_BUTTONS -> "Fast-forward/rewind from headphones and car"; NextPrevMode.SEEK_ALWAYS -> "Always fast-forward/rewind" } }) { v -> u { it.copy(nextPrevMode = v) } },
             msChoice("Fast-forward step", s.seekForwardMs, listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 300_000L)) { v -> u { it.copy(seekForwardMs = v) } },
             msChoice("Rewind step", s.seekBackMs, listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 300_000L)) { v -> u { it.copy(seekBackMs = v) } },
-            choice("Skip buttons in player (rewind / forward)", s.ffRwButtons, { when (it) { FfRwButtons.NEVER -> "Off"; FfRwButtons.ALWAYS -> "On for all songs"; FfRwButtons.LONG_AUDIO_ONLY -> "Only for songs longer than the time below" } }) { v -> u { it.copy(ffRwButtons = v) } },
-            PSlider("Only show for songs longer than", { "${it.toInt()} min" }, s.longAudioMinutes.toFloat(), 1f..120f, enabled = s.ffRwButtons == FfRwButtons.LONG_AUDIO_ONLY, plusMinus = 1f) { v -> u { it.copy(longAudioMinutes = v.toInt()) } },
+            // 0.6: skip buttons only ever show on long songs; the time is its own setting inside the Skip buttons page
+            PNav("Skip buttons", if (s.ffRwButtons == FfRwButtons.NEVER) "Off" else "On for songs longer than ${s.longAudioMinutes} min", "skipbuttons"),
+            PSwitch("Skip buttons on long songs", "Rewind and forward buttons in the player, only on songs longer than the time below", s.ffRwButtons != FfRwButtons.NEVER) { v ->
+                u { it.copy(ffRwButtons = if (v) FfRwButtons.LONG_AUDIO_ONLY else FfRwButtons.NEVER) } },
+            PSlider("Only show for songs longer than", { "${it.toInt()} min" }, s.longAudioMinutes.toFloat(), 1f..120f, enabled = s.ffRwButtons != FfRwButtons.NEVER, plusMinus = 1f) { v -> u { it.copy(longAudioMinutes = v.toInt()) } },
             choice("Repeat button", s.repeatUi, { if (it == ControlsUi.SIMPLE) "Simple: tap to cycle" else "Advanced: tap for all options" }) { v -> u { it.copy(repeatUi = v) } },
             choice("Speed control", s.speedUi, { if (it == ControlsUi.SIMPLE) "Simple: slider with − and +" else "Advanced: exact speed and pitch" }) { v -> u { it.copy(speedUi = v) } },
             PSwitch("Skip silence", "For every song. To skip silence in one song only, use its Now Playing menu", s.skipSilence) { v -> u { it.copy(skipSilence = v) } },
@@ -354,9 +357,11 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             msChoice("Save position every", s.resume.checkpointIntervalMs, listOf(1_000L, 2_000L, 5_000L, 10_000L, 30_000L), enabled = s.resume.enabled) { v -> u { it.copy(resume = it.resume.copy(checkpointIntervalMs = v)) } },
             msChoice("Forget position this close to the end", s.resume.nearEndClearMs, listOf(0L, 5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 120_000L), enabled = s.resume.enabled) { v -> u { it.copy(resume = it.resume.copy(nearEndClearMs = v)) } },
             PHeader("Play count"),
-            choice("A play counts after", s.playCount.mode, { when (it) { PlayCountMode.PERCENT -> "A share of the song"; PlayCountMode.FIXED_TIME -> "A fixed listening time"; PlayCountMode.FULL_COMPLETION -> "The whole song" } },
+            // 0.6: one "A play counts after" entry; its page holds the choice and the percent slider
+            PNav("A play counts after", when (s.playCount.mode) { PlayCountMode.PERCENT -> "${s.playCount.percent}% of a song"; PlayCountMode.FIXED_TIME -> secs(s.playCount.fixedTimeMs) + " of listening"; PlayCountMode.FULL_COMPLETION -> "The whole song" }, "playcount"),
+            choice("Count a play after", s.playCount.mode, { when (it) { PlayCountMode.PERCENT -> "A percent of the song"; PlayCountMode.FIXED_TIME -> "A fixed listening time"; PlayCountMode.FULL_COMPLETION -> "The whole song" } },
                 { "Paused, buffering and skipped-over parts never count" }) { v -> u { it.copy(playCount = it.playCount.copy(mode = v)) } },
-            PSlider("Share of the song", { "${it.toInt()}%" }, s.playCount.percent.toFloat(), 1f..100f, enabled = s.playCount.mode == PlayCountMode.PERCENT) { v -> u { it.copy(playCount = it.playCount.copy(percent = v.toInt())) } },
+            PSlider("Percent of a song", { "${it.toInt()}%" }, s.playCount.percent.toFloat(), 1f..100f, enabled = s.playCount.mode == PlayCountMode.PERCENT) { v -> u { it.copy(playCount = it.playCount.copy(percent = v.toInt())) } },
             msChoice("Listening time", s.playCount.fixedTimeMs, listOf(5_000L, 10_000L, 20_000L, 30_000L, 60_000L, 120_000L, 180_000L, 300_000L), enabled = s.playCount.mode == PlayCountMode.FIXED_TIME) { v -> u { it.copy(playCount = it.playCount.copy(fixedTimeMs = v)) } },
         )),
         SettingsPageDef("timers", "Transitions and sleep timer", "Fades between songs, sleep", Icons.Rounded.Timer, listOf(
@@ -475,7 +480,7 @@ private fun resetPrefs(items: List<Pref>, defaults: List<Pref>): Int {
 }
 
 /** Pages hidden from the main list (reached from inside other pages). */
-private val HIDDEN_PAGES = setOf("menu")
+private val HIDDEN_PAGES = setOf("menu", "skipbuttons", "playcount")
 
 /**
  * Sorts the settings into pages: General, Interface, Playback, Audio, Song library and tags, Queues,
@@ -498,13 +503,17 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
     fun dh(title: String): List<Pref> = if (dev) listOf(PHeader(title)) else emptyList()
     val ic = androidx.compose.material.icons.Icons.Rounded
     used += "Import from Musicolet"   // removed: use Back up / Restore
+    // Removed in 0.6: speed always uses Android's own engine; tapping a song always plays the list from that song
+    used += "Speed engine"; used += "Speed sound"; used += "Tapping a song"
+    // Sub-pages (opened from their entry, not listed on the main Settings page)
+    val skipPage = SettingsPageDef("skipbuttons", "Skip buttons", "", ic.PlayCircle, pick("Skip buttons on long songs", "Only show for songs longer than"))
+    val playCountPage = SettingsPageDef("playcount", "A play counts after", "", ic.History, pick("Count a play after", "Percent of a song", "Listening time"))
     used += "Reset Home"; HOME_SECTIONS.forEach { used += "Show ${it.second}" }   // now inside Edit Home
 
     val general = SettingsPageDef("general", "General", "Developer mode, start-up, back button", ic.Settings,
         pick("Developer mode") +
         PHeader("Opening and closing") + pick("Open the app on", "Back button returns to the previous tab") +
         d("Start playing when the app opens", "Stop when the app is swiped away", "Confirm before exiting") +
-        PHeader("Lists") + pick("Tapping a song") +
         PHeader("Language") + pick("Language"))
 
     val homeLauncher = SettingsPageDef("home", "Home", "Home sections" + if (dev) ", launcher, clock, night mode" else "", ic.Home,
@@ -522,14 +531,14 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         PHeader("Tabs") + pick("Show tabs as icons", "Library tabs", "Screen animations") +
         (if (dev) listOf(PHeader("Menus"), PNav("Song menu", "Switch options on or off and drag them into order", "songmenu")) else emptyList()))
 
-    val nowPlaying = SettingsPageDef("nowplaying", "Now Playing", "Artwork tap, gestures, skip buttons", ic.PlayCircle,
+    val nowPlaying = SettingsPageDef("nowplaying", "Now Playing", "Gestures, skip buttons", ic.PlayCircle,
         listOf<Pref>(PHeader("Artwork and gestures")) + pick("Swipe down to close the player", "Swipe the artwork to change song",
             "Vibrate on play, skip and long press") +
-        PHeader("Skip buttons") + pick("Skip buttons in player (rewind / forward)", "Only show for songs longer than") +
+        PHeader("Skip buttons") + pick("Skip buttons") +
         d("Hold previous / next to rewind / fast-forward", "\"Save queue as playlist\" in the player menu", "Player buttons bar", "Keep screen on in player", "Volume slider in player"))
 
     val playback = SettingsPageDef("playback", "Playback", "Speed, fades, sleep timer" + if (dev) ", buttons, shuffle" else "", ic.PlayCircle,
-        listOf<Pref>(PHeader("Speed")) + pick("Speed control", "Speed engine", "Speed sound") +
+        listOf<Pref>(PHeader("Speed")) + pick("Speed control") +
         PHeader("Between songs") + pick("Fade between songs", "Crossfade") + d("Fade length", "Fade curve", "Fade on play and pause", "Pause after each song", "Skip silence") +
         PHeader("Sleep timer") + pick("Fade out at the end", "Let the last song finish") +
         PHeader("Volume") + pick("Volume steps") +
@@ -557,7 +566,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
     val queuesResume = SettingsPageDef("resume", "Queues, resume and play counts", "Song positions, audiobooks, what counts as a play", ic.History,
         // Remembering positions is a developer option since 0.5 (off by default)
         dh("Resume") + d("Remember position in each song", "Only for songs longer than", "Audiobook mode", "Resume without asking", "Save position every", "Forget position this close to the end") +
-        PHeader("Play count") + pick("A play counts after") + d("Share of the song", "Listening time") +
+        PHeader("Play count") + pick("A play counts after") +
         PHeader("Queues") + pick("Multiple queues") + d("A new queue for each folder, album, artist or playlist", "When a queue with that name already exists", "Queues to keep",
             "Continue other queues from where they left off", "Reshuffle a queue when it ends", "When a queue ends", "Allow the same song twice in a queue"))
 
@@ -590,6 +599,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         add(notif); add(lyrics); add(backup)
         if (dev && leftovers.isNotEmpty()) add(SettingsPageDef("advanced", "Advanced", "Everything else", ic.Tune, leftovers))
         add(help)
+        add(skipPage); add(playCountPage)
     }
 }
 
@@ -632,7 +642,7 @@ fun SettingsScreen(vm: MainViewModel) {
                         val d = AppSettings()
                         vm.updateSettings { it.copy(hiddenSongMenuItems = d.hiddenSongMenuItems, songMenuOrder = d.songMenuOrder, colorTheme = d.colorTheme,
                             artistSeparators = d.artistSeparators, hiddenLibraryTabs = d.hiddenLibraryTabs, libraryTabOrder = d.libraryTabOrder,
-                            homeOrder = d.homeOrder, homeHidden = d.homeHidden) }
+                            homeOrder = d.homeOrder, homeHidden = d.homeHidden, homeHiddenTiles = d.homeHiddenTiles) }
                         vm.message = "Settings reset"
                     }
                 }, Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { Text(tr("Reset all settings"), color = MaterialTheme.colorScheme.error) }

@@ -187,6 +187,7 @@ fun LumaRoot(vm: MainViewModel) {
         ) { d ->
             when (val sc = d.top) {
                 is Screen.Detail -> DetailScreen(vm, sc)
+                is Screen.FolderTree -> FolderTreeScreen(vm, sc)
                 Screen.Settings -> SettingsScreen(vm)
                 is Screen.SettingsPage -> SettingsPageScreen(vm, sc.id)
                 Screen.Choice -> ChoiceScreen(vm)

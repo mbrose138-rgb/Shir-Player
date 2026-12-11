@@ -284,7 +284,7 @@ fun EditHomeScreen(vm: MainViewModel) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Done") { vm.back() }
             Text(tr("Edit Home"), Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleLarge)
-            androidx.compose.material3.TextButton({ vm.updateSettings { it.copy(homeOrder = emptyList(), homeHidden = app.luma.music.data.AppSettings().homeHidden) } }) { Text(tr("Reset")) }
+            androidx.compose.material3.TextButton({ vm.updateSettings { it.copy(homeOrder = emptyList(), homeHidden = app.luma.music.data.AppSettings().homeHidden, homeHiddenTiles = emptySet()) } }) { Text(tr("Reset")) }
         }
         Text("Hold the grip on the right and slide to move a section. Switch off to hide it.", Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)

@@ -283,14 +283,20 @@ fun HomeScreen(vm: MainViewModel) {
                     val pages = homeSt.libraryPagesShown()
                     fun goTab(name: String) { val i = pages.indexOf(name); if (i >= 0) vm.libraryPage = i; vm.selectTab(Tab.LIBRARY) }
                     Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            listOf(Triple(Icons.Rounded.MusicNote, "Songs", c.songs), Triple(Icons.Rounded.Album, "Albums", c.albums), Triple(Icons.Rounded.Person, "Artists", c.artists)),
-                            listOf(Triple(Icons.Rounded.Folder, "Folders", c.folders), Triple(Icons.AutoMirrored.Rounded.QueueMusic, "Playlists", playlists.size), Triple(Icons.Rounded.Favorite, "Favourites", c.favourites)),
-                        ).forEach { line ->
+                        // Hold a tile to remove it from Home (Edit Home → Reset brings them all back)
+                        listOf(Triple(Icons.Rounded.MusicNote, "Songs", c.songs), Triple(Icons.Rounded.Album, "Albums", c.albums), Triple(Icons.Rounded.Person, "Artists", c.artists),
+                            Triple(Icons.Rounded.Folder, "Folders", c.folders), Triple(Icons.AutoMirrored.Rounded.QueueMusic, "Playlists", playlists.size), Triple(Icons.Rounded.Favorite, "Favourites", c.favourites),
+                        ).filter { it.second !in homeSt.homeHiddenTiles }.chunked(3).forEach { line ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 line.forEach { (ic, name, n) ->
-                                    Surface(onClick = { if (name == "Favourites") vm.open(Screen.Detail(ListKind.FAVOURITES, "", "Favourites")) else goTab(name) },
-                                        shape = RoundedCornerShape(18.dp), color = cs.surfaceContainer, modifier = Modifier.weight(1f)) {
+                                    Surface(shape = RoundedCornerShape(18.dp), color = cs.surfaceContainer, modifier = Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).combinedClickable(
+                                        onClick = { if (name == "Favourites") vm.open(Screen.Detail(ListKind.FAVOURITES, "", "Favourites")) else goTab(name) },
+                                        onLongClick = if (!editable) null else ({
+                                            vm.confirm(tr("Remove") + " \"" + tr(name) + "\" " + tr("from Home?")) {
+                                                vm.updateSettings { it.copy(homeHiddenTiles = it.homeHiddenTiles + name) }
+                                                vm.message = tr("Removed. Edit Home → Reset brings it back")
+                                            }
+                                        }))) {
                                         Column(Modifier.padding(10.dp)) {
                                             Icon(ic, null, tint = cs.primary, modifier = Modifier.size(20.dp))
                                             Text(tr(name), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)

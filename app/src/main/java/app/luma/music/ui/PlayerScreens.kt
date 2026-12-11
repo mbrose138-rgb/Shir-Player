@@ -207,14 +207,17 @@ fun NowPlayingScreen(vm: MainViewModel) {
     // Short or small screens (e.g. 3-inch devices): tighter spacing and smaller buttons so nothing overlaps.
     val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     val compact = screenH < 620
+    val lipH = if (compact) 34.dp else 40.dp
+    val queueKeys by vm.engine.queueKeys.collectAsStateWithLifecycle()
     val bgMode = if (vm.lowPower && settings.playerBackground == app.luma.music.data.PlayerBackground.BLURRED_ARTWORK) app.luma.music.data.PlayerBackground.PLAIN else settings.playerBackground
     val fg = if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.onSurface else pc.onBackground
     val muted = if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.onSurfaceVariant else pc.onBackgroundMuted
     val chip = if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.surfaceVariant else pc.container
     val artShape = when (settings.playerArtShape) { app.luma.music.data.ArtShape.ROUNDED -> RoundedCornerShape(22.dp); app.luma.music.data.ArtShape.SQUARE -> RoundedCornerShape(4.dp); app.luma.music.data.ArtShape.CIRCLE -> CircleShape }
     val showFfRw = when (settings.ffRwButtons) {
-        app.luma.music.data.FfRwButtons.NEVER -> false; app.luma.music.data.FfRwButtons.ALWAYS -> true
-        app.luma.music.data.FfRwButtons.LONG_AUDIO_ONLY -> s.durationMs >= settings.longAudioMinutes * 60_000L
+        app.luma.music.data.FfRwButtons.NEVER -> false
+        // 0.6: only on songs longer than the time in Settings → Now Playing → Skip buttons
+        else -> s.durationMs >= settings.longAudioMinutes * 60_000L
     }
 
     // Swipe down: the player follows your finger, and is gone the moment you let go past the line
@@ -224,14 +227,23 @@ fun NowPlayingScreen(vm: MainViewModel) {
     val closeAt = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
     Box(Modifier.fillMaxSize()
         .pointerInput(settings.swipeDownClosesPlayer) {
-            if (!settings.swipeDownClosesPlayer) return@pointerInput
+            // Swipe up anywhere on the player (not only on the bar at the bottom) opens the queues;
+            // swipe down closes the player (when that's switched on)
+            var total = 0f
+            var opened = false
+            val upAt = 60.dp.toPx()
             detectVerticalDragGestures(
+                onDragStart = { total = 0f; opened = false },
                 onDragEnd = {
                     if (dragY > closeAt) { vm.playerClosedBySwipe = true; vm.playerOpen = false }
                     else dragScope.launch { androidx.compose.animation.core.animate(dragY, 0f, animationSpec = androidx.compose.animation.core.tween(150)) { v, _ -> dragY = v } }
                 },
                 onDragCancel = { dragY = 0f },
-            ) { change, dy -> change.consume(); dragY = (dragY + dy).coerceAtLeast(0f) }
+            ) { change, dy ->
+                change.consume(); total += dy
+                if (!opened && total < -upAt && dragY == 0f) { opened = true; vm.showQueues = true }
+                if (settings.swipeDownClosesPlayer && !opened) dragY = (dragY + dy).coerceAtLeast(0f)
+            }
         }
         .graphicsLayer { translationY = dragY }
         .background(if (bgMode == app.luma.music.data.PlayerBackground.PLAIN) MaterialTheme.colorScheme.surface else pc.background)) {
@@ -244,7 +256,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = settings.playerBlurDim)))
         }
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = if (compact) 10.dp else 18.dp, end = if (compact) 10.dp else 18.dp, bottom = if (compact) 8.dp else 14.dp),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = if (compact) 10.dp else 18.dp, end = if (compact) 10.dp else 18.dp, bottom = lipH + 6.dp),
     ) {
         // Top: close, where it's playing from (tap for queues), more
         Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 2.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -257,7 +269,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
             LabeledIconButton(Icons.Rounded.MoreVert, "More options", fg) { menu = true }
         }
         if (t != null) OneTimeTip(vm, listOfNotNull(
-            "art_hold" to "Hold the artwork to see it full size. Swipe up on the bar at the bottom for your queues",
+            "art_hold" to "Hold the artwork to see it full size. Swipe up for your queues",
             if (showFfRw) "skip_hold" to "Hold −10 or +10 to change how far they jump, or turn them off" else null,
         ))
         if (zoomArt && t != null) ArtZoomDialog(t) { zoomArt = false }
@@ -351,7 +363,6 @@ fun NowPlayingScreen(vm: MainViewModel) {
                     buzz(); if (settings.repeatUi == app.luma.music.data.ControlsUi.ADVANCED) repeatMenu = true else vm.engine.cycleRepeat()
                 }
                 Quiet(Icons.Rounded.Lyrics, if (showLyrics) "Show artwork" else tr("Lyrics"), showLyrics) { showLyrics = !showLyrics }
-                Quiet(Icons.AutoMirrored.Rounded.QueueMusic, tr("Queue"), false) { vm.showQueues = true }
             }
         }
         if (settings.nowPlayingVolumeSlider && !compact) VolumeRow(fg, muted, chip)
@@ -365,19 +376,19 @@ fun NowPlayingScreen(vm: MainViewModel) {
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
-        // Swipe-up bar: pull it up (or tap it) and the queues slide up over the player
-        Box(Modifier.fillMaxWidth().height(if (compact) 18.dp else 26.dp)
-            .pointerInput(Unit) {
-                var up = 0f
-                detectVerticalDragGestures(onDragStart = { up = 0f }) { ch, dy ->
-                    ch.consume(); up += dy
-                    if (up < -30f) { up = 0f; vm.showQueues = true }
-                }
-            }
-            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { vm.showQueues = true },
-            contentAlignment = Alignment.Center) {
-            Box(Modifier.size(width = 40.dp, height = 5.dp).clip(RoundedCornerShape(3.dp)).background(muted.copy(alpha = 0.6f)))
-        }
+    }
+    // The queue lip: a bar along the very bottom of the screen showing what's next. Swipe up (anywhere on the
+    // player) or tap it and the queues slide up over the player.
+    val nextKey = queueKeys.getOrNull(s.index + 1)
+    val next = remember(nextKey, rows) { nextKey?.let { k -> rows.firstOrNull { it.track.key == k }?.track } }
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+        .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(chip)
+        .clickable { vm.showQueues = true }
+        .navigationBarsPadding().height(lipH), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.padding(top = 7.dp).size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(muted.copy(alpha = 0.6f)))
+        Text(next?.let { tr("Up next") + " · " + it.title + (if (it.artist.isNotBlank()) " — " + it.artist else "") } ?: tr("Queues"),
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 5.dp), color = muted, style = MaterialTheme.typography.labelMedium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     }
 
@@ -419,7 +430,7 @@ fun NowPlayingScreen(vm: MainViewModel) {
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Show skip buttons", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         androidx.compose.material3.Switch(settings.ffRwButtons != app.luma.music.data.FfRwButtons.NEVER, { on ->
-                            vm.updateSettings { it.copy(ffRwButtons = if (on) app.luma.music.data.FfRwButtons.ALWAYS else app.luma.music.data.FfRwButtons.NEVER) }
+                            vm.updateSettings { it.copy(ffRwButtons = if (on) app.luma.music.data.FfRwButtons.LONG_AUDIO_ONLY else app.luma.music.data.FfRwButtons.NEVER) }
                             if (!on) skipFor = null
                         })
                     }

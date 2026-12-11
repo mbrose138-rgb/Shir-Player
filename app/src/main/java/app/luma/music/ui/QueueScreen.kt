@@ -50,11 +50,10 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.VerticalAlignTop
@@ -94,8 +93,8 @@ fun PlayingTab(vm: MainViewModel) {
 /**
  * Queues page: the queues as cards (drag the handle to reorder, ✕ to close, tap to open), and under them the
  * songs of the open queue. Opening a queue doesn't start it: its songs show faded until you tap one.
- * The queues sit behind one row at the top showing the open queue; tap it (or pull it down) for the drop-down
- * with every queue. Plain app colours (not the artwork's), so the page looks the same for every song.
+ * The queues sit behind one row at the top showing the open queue; tap it for the drop-down with every queue.
+ * Swipe down from the top (or pull the list down at its top) to go back to the player. Plain app colours (not the artwork's), so the page looks the same for every song.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -126,6 +125,10 @@ fun QueuesView(vm: MainViewModel) {
     val playBg = cs.primaryContainer
     val playFg = cs.onPrimaryContainer
     val multi = settings.multipleQueues
+    // Song rows the same size as everywhere else in the app (follows the compact-rows setting)
+    val listStyle = LocalListStyle.current
+    val artSize = if (listStyle.compact) 36.dp else 46.dp
+    val rowPad = if (listStyle.compact) 2.dp else 5.dp
     var dropOpen by remember { mutableStateOf(false) }
 
     val openedId = vm.openedQueueId?.takeIf { id -> queues.any { it.id == id } } ?: s.queueId
@@ -159,10 +162,35 @@ fun QueuesView(vm: MainViewModel) {
         else qItems.sumOf { it?.track?.durationMs ?: 0 }
 
     androidx.activity.compose.BackHandler(enabled = dropOpen) { dropOpen = false }
+    fun closePage() { vm.showQueues = false; vm.openedQueueId = null }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val closeAt = with(density) { 70.dp.toPx() }
+    // Swipe down from the top of the page closes it: on the top bar, or pulling the list down when it's already at the top
+    val pullToClose = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            var pulled = 0f
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset,
+                                      source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y > 0f) {
+                    pulled += available.y
+                    if (pulled > closeAt) { pulled = 0f; closePage() }
+                } else if (consumed.y != 0f || available.y < 0f) pulled = 0f
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity { pulled = 0f; return androidx.compose.ui.unit.Velocity.Zero }
+        }
+    }
     Box(Modifier.fillMaxSize().background(bg).statusBarsPadding()) {
     Column(Modifier.fillMaxSize()) {
+    Column(Modifier.pointerInput(Unit) {
+        var down = 0f
+        detectVerticalDragGestures(onDragStart = { down = 0f }) { ch, dy ->
+            ch.consume(); down += dy
+            if (down > closeAt) { down = 0f; closePage() }
+        }
+    }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LabeledIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back to player", fg) { vm.showQueues = false; vm.openedQueueId = null }
+            LabeledIconButton(Icons.Rounded.KeyboardArrowDown, "Back to player", fg, iconSize = 28.dp) { closePage() }
             Text(tr("Queues"), Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.headlineSmall, color = fg)
             opened?.let { q -> LabeledIconButton(Icons.Rounded.MoreVert, "Queue options", fg) { queueMenu = q } }
         }
@@ -174,12 +202,7 @@ fun QueuesView(vm: MainViewModel) {
             else -> tr("not playing") + " · ${qItems.size} " + tr("songs")
         }
         Row(Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(card)
-            .then(if (multi) Modifier.clickable { dropOpen = true }.pointerInput(Unit) {
-                var pulled = 0f
-                detectVerticalDragGestures(onDragStart = { pulled = 0f }) { ch, dy ->
-                    pulled += dy; if (pulled > 24f) { ch.consume(); dropOpen = true }
-                }
-            } else Modifier)
+            .then(if (multi) Modifier.clickable { dropOpen = true } else Modifier)
             .padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(24.dp).clip(CircleShape).background(if (openedIsActive) playBg else fg.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
                 Text("${openedNo0.coerceAtLeast(1)}", style = MaterialTheme.typography.labelSmall, color = if (openedIsActive) playFg else fg)
@@ -192,6 +215,7 @@ fun QueuesView(vm: MainViewModel) {
                 .padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1)
             if (multi) Icon(Icons.Rounded.KeyboardArrowDown, tr("Show all queues"), Modifier.padding(start = 4.dp).size(24.dp), tint = muted)
         }
+    }
 
         // ---- songs of the open queue
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -205,7 +229,7 @@ fun QueuesView(vm: MainViewModel) {
             Text(tr("Not playing · tap a song to start this queue"), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodySmall, color = muted)
         }
 
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) {
+        LazyColumn(Modifier.fillMaxSize().nestedScroll(pullToClose), state = listState, contentPadding = ListBottomPadding) {
             if (openedIsActive && qItems.size > 1) item(key = "tip") { OneTimeTip(vm, listOf("queue_swipe" to "Swipe a song sideways to remove it, or drag its handle to move it")) }
             if (qItems.isEmpty()) item(key = "empty") {
                 EmptyState(Icons.AutoMirrored.Rounded.QueueMusic, "The queue is empty", "Play a song, album or playlist and it lines up here.", button = "Shuffle all") { vm.shuffleAll() }
@@ -214,11 +238,11 @@ fun QueuesView(vm: MainViewModel) {
                 // A queue that isn't playing: faded rows; tapping one starts the queue from that song
                 itemsIndexed(qItems, key = { i, _ -> "o" + stableKeys[i] }) { i, r ->
                     Row(Modifier.fillMaxWidth().clickable(enabled = r != null) { r?.let { vm.engine.startQueueAt(openedId, it.track.key); vm.openedQueueId = null } }
-                        .padding(start = 14.dp, end = 12.dp, top = 3.dp, bottom = 3.dp).alpha(0.6f), verticalAlignment = Alignment.CenterVertically) {
+                        .padding(start = 14.dp, end = 12.dp, top = rowPad, bottom = rowPad).alpha(0.6f), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", Modifier.width(26.dp), style = MaterialTheme.typography.labelSmall, color = muted)
-                        Artwork(r?.track?.art(), size = 34.dp, shape = RoundedCornerShape(8.dp))
+                        if (listStyle.showArt) Artwork(r?.track?.art(), size = artSize)
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text(r?.track?.title ?: tr("Missing file"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = fg)
+                            Text(r?.track?.title ?: tr("Missing file"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, color = fg)
                             Text(r?.track?.artist?.ifEmpty { tr("Unknown artist") } ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = muted)
                         }
                     }
@@ -246,17 +270,17 @@ fun QueuesView(vm: MainViewModel) {
                     Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp).clip(RoundedCornerShape(14.dp))
                         .background(if (playing) playBg else bg)
                         .combinedClickable(onClick = { vm.engine.jumpTo(i) }, onLongClick = { songMenu = i })
-                        .padding(start = 6.dp, end = 0.dp, top = 2.dp, bottom = 2.dp)
+                        .padding(start = 6.dp, end = 0.dp, top = rowPad, bottom = rowPad)
                         .alpha(if (i < s.index) 0.55f else 1f),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (playing) PlayingBars(playFg, Modifier.width(18.dp), s.isPlaying)
                     else Text("${i + 1}", Modifier.width(18.dp), style = MaterialTheme.typography.labelSmall, color = muted)
                     Spacer(Modifier.width(8.dp))
-                    Artwork(r?.track?.art(), size = 34.dp, shape = RoundedCornerShape(8.dp))
+                    if (listStyle.showArt) Artwork(r?.track?.art(), size = artSize)
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(r?.track?.title ?: tr("Missing file"), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium, color = rowFg,
+                            style = MaterialTheme.typography.bodyLarge, color = rowFg,
                             fontWeight = if (playing) androidx.compose.ui.text.font.FontWeight.Medium else null)
                         Text((if (playing) tr("Playing") + " · ${formatTime(s.positionMs)} / ${formatTime(s.durationMs)}" else r?.track?.artist?.ifEmpty { tr("Unknown artist") } ?: "") +
                             if (r?.track?.key == vm.engine.stopAfterKey || (playing && s.stopAfterCurrent)) " · " + tr("stops after") else "",
@@ -266,7 +290,7 @@ fun QueuesView(vm: MainViewModel) {
                     if (LocalListStyle.current.showPlays && qPlays > 0) Text("$qPlays", Modifier.padding(end = 2.dp).clip(RoundedCornerShape(8.dp)).background(if (playing) playFg.copy(alpha = 0.12f) else card).padding(horizontal = 7.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall, color = rowMuted, maxLines = 1)
                     DragHandle(listState, idx, qItems.lastIndex, { from, to -> vm.engine.moveInQueue(from, to) }, Modifier.size(36.dp), state = reorder, key = stableKeys[i],
-                        icon = Icons.Rounded.UnfoldMore, tint = rowMuted)
+                        tint = rowMuted)
                     androidx.compose.material3.IconButton({ songMenu = i }, Modifier.size(36.dp)) { Icon(Icons.Rounded.MoreVert, "More", tint = rowMuted) }
                 }
                 }
@@ -282,7 +306,6 @@ fun QueuesView(vm: MainViewModel) {
                 Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(18.dp)).clickable { dropOpen = false }.padding(start = 6.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Queues"), Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleSmall, color = fg)
-                    Icon(Icons.Rounded.KeyboardArrowUp, tr("Hide queues"), tint = muted)
                 }
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), state = cardsState) {
                     itemsIndexed(cardOrder, key = { _, q -> q.id }) { i, q ->
@@ -304,7 +327,7 @@ fun QueuesView(vm: MainViewModel) {
                                     cardOrder.add(to, cardOrder.removeAt(from))
                                     vm.engine.setQueueOrder(cardOrder.map { it.id })
                                 }
-                            }, Modifier.size(32.dp), state = cardsReorder, key = q.id, icon = Icons.Rounded.UnfoldMore, tint = muted)
+                            }, Modifier.size(32.dp), state = cardsReorder, key = q.id, tint = muted)
                             // The queue's number: filled for the one that's playing
                             Box(Modifier.size(24.dp).clip(CircleShape).background(if (active) playBg else fg.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
                                 Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = if (active) playFg else fg)

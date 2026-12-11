@@ -19,8 +19,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.luma.music.BuildConfig
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 
 private val WHATS_NEW = listOf(
+    "0.6" to listOf(
+        "New app icon: a bold round play button in Material You blue, with a one-colour version for themed icons",
+        "Queues: swipe up anywhere on Now Playing to open them, and swipe down from the top (or pull the list down at its top) to close them",
+        "Now Playing: a bar along the very bottom shows the next song; tap it or swipe up for the queues",
+        "Now Playing: the queue button is gone from the button pill (swipe up instead)",
+        "Queues: songs are the same size as in the rest of the app, and the move handle is the usual lines icon",
+        "Queues drop-down: no up arrow; tap the Queues title to close it",
+        "Folders: a folder opens as its own page that slides in like an artist, with a back button; no more \"..\" row and no \"No songs here\" for folders that only hold other folders",
+        "Skip buttons only show on songs longer than a time you choose: Settings → Now Playing → Skip buttons, with the minutes slider inside",
+        "A play counts after 50% of a song by default; Settings → A play counts after opens its own page with the percent slider (\"Percent of a song\")",
+        "Speed always uses Android's own engine; the Speed engine and Speed sound choices are gone",
+        "Developer mode starts off",
+        "Removed the \"Tapping a song\" setting: tapping a song always plays the list from that song",
+        "Help and info: Check for updates and Check automatically are now on the page itself",
+        "What's new is closed until you tap it",
+        "Hold a Library tile on Home (Songs, Albums, Artists, Folders, Playlists, Favourites) to remove it; Edit Home → Reset brings them back",
+    ),
     "0.5" to listOf(
         "Queues page redesigned: the open queue is one row at the top; tap it or pull it down for a drop-down of every queue (drag to reorder, ✕ to close, Rename, Duplicate, Clear)",
         "Queues page uses the app's own colours instead of the album art's",
@@ -169,6 +194,11 @@ private val WHATS_NEW = listOf(
 
 @Composable
 fun HelpScreen(vm: MainViewModel) {
+    val st by vm.settings.collectAsStateWithLifecycle()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    // What's new stays closed until you tap it
+    var showNew by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
@@ -177,23 +207,44 @@ fun HelpScreen(vm: MainViewModel) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = ListBottomPadding) {
             item { Text("Shir Player ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge) }
             item { Text("Built by RFKosher", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            item { Section("Our commitment") }
+            item { Section("Updates") }
             item {
-                Text("Shir Player plays the music that's on this phone. It has no internet permission, so nothing about your music or listening " +
-                    "ever leaves the device. No ads, no accounts, no tracking. Your library, stats and settings are yours: back them up to a single file any time.",
-                    style = MaterialTheme.typography.bodyMedium)
+                HelpRow(tr("Check for updates"), "Version ${BuildConfig.VERSION_NAME} · " + tr("looks for a newer version on GitHub")) {
+                    vm.viewModelScope.launch { Updater.check(ctx, manual = true) { vm.message = it } }
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { vm.updateSettings { it.copy(autoCheckUpdates = !it.autoCheckUpdates) } }
+                    .padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Check for updates automatically"), style = MaterialTheme.typography.bodyLarge)
+                        Text(tr("About once a day, when the app opens"), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.Switch(st.autoCheckUpdates, { v -> vm.updateSettings { it.copy(autoCheckUpdates = v) } })
+                }
             }
             item { Section("What's new") }
-            WHATS_NEW.forEach { (v, notes) ->
-                item { Text("Version $v", Modifier.padding(top = 8.dp, bottom = 2.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
+            item {
+                HelpRow(tr("What's new"), if (showNew) tr("Tap to close") else tr("Tap to see what changed in each version"),
+                    trailing = if (showNew) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown) { showNew = !showNew }
+            }
+            if (showNew) WHATS_NEW.forEach { (v, notes) ->
+                item { Text("Version $v", Modifier.padding(top = 8.dp, bottom = 2.dp), style = MaterialTheme.typography.titleSmall, color = cs.primary) }
                 items(notes) { Text("• $it", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.bodyMedium) }
+            }
+            item { Section("Our commitment") }
+            item {
+                Text("Shir Player plays the music that's on this phone. Nothing about your music or listening ever leaves the device: " +
+                    "the only time it goes online is to check GitHub for a newer version of the app. No ads, no accounts, no tracking. " +
+                    "Your library, stats and settings are yours: back them up to a single file any time.",
+                    style = MaterialTheme.typography.bodyMedium)
             }
             item { Section("Tips") }
             items(listOf(
                 "Tap a song to play it; tap ⋮ for options; long-press to select several songs.",
                 "Playing from a folder, album, artist or playlist opens its own queue. Switch queues in Playing → Queues.",
                 "Swipe left and right to move between Library tabs.",
-                "Headphones: double and triple clicks can skip, go back or seek (Settings → Headphones and Bluetooth).",
+                "Swipe up anywhere on Now Playing for your queues; swipe down from the top of the queues to go back.",
                 "Tag editing, renaming, copying, moving and .lrc files need \"All files access\" (Settings → Library).",
             )) { Text("• $it", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.bodyMedium) }
             item { Section("Open-source licences") }
@@ -207,6 +258,18 @@ fun HelpScreen(vm: MainViewModel) {
                 "Visual style inspired by PixelPlayer; behaviour inspired by Musicolet. Shir Player is not affiliated with either.",
             )) { Text("• $it", Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.bodySmall) }
         }
+    }
+}
+
+@Composable
+private fun HelpRow(title: String, sub: String, trailing: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (trailing != null) androidx.compose.material3.Icon(trailing, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

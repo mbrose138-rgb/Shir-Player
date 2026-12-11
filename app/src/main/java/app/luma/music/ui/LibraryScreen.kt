@@ -538,8 +538,21 @@ private fun FoldersPage(vm: MainViewModel, rows: List<TrackRow>) {
         }
         return
     }
+    FolderTree(vm, rows, null)
+}
+
+/**
+ * One level of the folder tree. The Library tab shows the top level ([path] = null); tapping a folder opens it
+ * as its own page (slides in like an artist page, with a back button), so there is no ".." row.
+ */
+@Composable
+fun FolderTree(vm: MainViewModel, rows: List<TrackRow>, path: String?) {
+    val folders = remember(rows) { rows.map { it.track.folder }.distinct() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val volumes = remember(folders) { folders.mapNotNull { volumeRootOf(it) }.distinct().sortedBy { if (it == "/storage/emulated/0") "" else it } }
+    val volName = remember(volumes) { volumes.associateWith { storageName(ctx, it) } }
+    fun pretty(f: String): String = volumes.firstOrNull { f == it || f.startsWith("$it/") }?.let { v -> volName[v] + f.removePrefix(v) } ?: f
     val root = remember(folders) { commonFolder(folders) }
-    var path by rememberSaveable { mutableStateOf<String?>(null) }
     // Music on both the phone and a memory card: the top level lists the two storages by name
     val multi = volumes.size > 1
     val atTop = multi && path == null
@@ -549,9 +562,13 @@ private fun FoldersPage(vm: MainViewModel, rows: List<TrackRow>) {
         else folders.filter { it.startsWith("$cur/") }.map { it.removePrefix("$cur/").substringBefore('/') }.distinct().sortedBy { it.lowercase() }
     }
     val here = remember(rows, cur, atTop) { if (atTop) emptyList() else rows.filter { it.track.folder == cur }.sortedBy { it.track.path.substringAfterLast('/').lowercase() } }
+    fun openFolder(full: String, name: String) = vm.open(Screen.FolderTree(full, name))
     TrackList(vm, here, cur.substringAfterLast('/').ifEmpty { "Folder" }, Modifier.fillMaxSize(),
-        subtitle = { it.track.path.substringAfterLast('/') }, header = {
-        item {
+        subtitle = { it.track.path.substringAfterLast('/') },
+        // A folder that only holds other folders has no songs of its own: show nothing rather than "No songs here"
+        empty = {},
+        header = {
+        if (path == null) item {
             SectionLabel(if (atTop) tr("Storage") else if (volumes.any { cur == it || cur.startsWith("$it/") }) pretty(cur)
                 else cur.removePrefix(root).ifEmpty { "/" }.let { if (it.startsWith("/")) it else "/$it" }) {
                 TextButton({ vm.updateSettings { it.copy(foldersAsTree = false) } }) { Text("Flat view") }
@@ -559,18 +576,29 @@ private fun FoldersPage(vm: MainViewModel, rows: List<TrackRow>) {
         }
         if (atTop) items(volumes) { v ->
             val n = rows.count { it.track.folder == v || it.track.folder.startsWith("$v/") }
-            FolderRow(volName[v] ?: v, "$n songs", if (v == "/storage/emulated/0") Icons.Rounded.PhoneAndroid else Icons.Rounded.SdCard) { path = v }
+            FolderRow(volName[v] ?: v, "$n songs", if (v == "/storage/emulated/0") Icons.Rounded.PhoneAndroid else Icons.Rounded.SdCard) { openFolder(v, volName[v] ?: v) }
         }
-        if (!atTop && (cur != root || multi)) item { FolderRow("..", "Up", Icons.AutoMirrored.Rounded.ArrowBack) {
-            path = if (multi && cur in volumes) null else cur.substringBeforeLast('/').takeIf { it.length >= root.length }
-        } }
         items(children) { c ->
             val full = "$cur/$c"
             val n = rows.count { it.track.folder == full || it.track.folder.startsWith("$full/") }
-            FolderRow(c, "$n songs") { path = full }
+            FolderRow(c, "$n songs") { openFolder(full, c) }
         }
         if (here.isNotEmpty() && children.isNotEmpty()) item { SectionLabel("${here.size} songs here") }
     })
+}
+
+/** A folder opened from the folder tree: its own page with a back button, like an artist or album. */
+@Composable
+fun FolderTreeScreen(vm: MainViewModel, sc: Screen.FolderTree) {
+    val rows by vm.library.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        if (vm.selection.isNotEmpty()) SelectionBar(vm, rows.filter { it.track.folder == sc.path }, fileMoves = true)
+        else Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
+            Text(sc.name, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        FolderTree(vm, rows, sc.path)
+    }
 }
 
 @Composable

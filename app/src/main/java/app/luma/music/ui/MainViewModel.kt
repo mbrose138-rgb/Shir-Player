@@ -60,6 +60,8 @@ sealed interface Screen {
     data object Apps : Screen
     data object EditHome : Screen
     data object YearReview : Screen
+    /** A folder opened from the folder tree. */
+    data class FolderTree(val path: String, val name: String) : Screen
 }
 
 enum class StatPeriod { TODAY, WEEK, MONTH, YEAR, ALL }
@@ -114,6 +116,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (!s0.resumeOffApplied) updateSettings { it.copy(resume = it.resume.copy(enabled = false), resumeAllApplied = true, resumeOffApplied = true) }
             // 0.5: the Album artists tab is hidden by default (Settings → Look → Library tabs brings it back)
             if (!s0.albumArtistTabDefaultApplied) updateSettings { it.copy(hiddenLibraryTabs = it.hiddenLibraryTabs + "Album artists", albumArtistTabDefaultApplied = true) }
+            // 0.6 (once): developer mode starts off; tapping a song plays the list from it (its setting was removed);
+            // a play counts after 50% of a song; skip buttons only on long songs; Android's own speed engine
+            if (!s0.v06DefaultsApplied) updateSettings { it.copy(
+                developerMode = false,
+                tapAction = app.luma.music.data.TapAction.PLAY_ALL_FROM_HERE,
+                playCount = it.playCount.copy(mode = app.luma.music.policy.PlayCountMode.PERCENT, percent = 50),
+                ffRwButtons = if (it.ffRwButtons == app.luma.music.data.FfRwButtons.ALWAYS) app.luma.music.data.FfRwButtons.LONG_AUDIO_ONLY else it.ffRwButtons,
+                speedEngine = 1, hqSpeed = false,
+                v06DefaultsApplied = true) }
         }
         // Folder artwork lookup: which folder each album lives in
         viewModelScope.launch { library.collect { rows -> FolderArt.folders = rows.associate { it.track.albumId to it.track.folder } } }

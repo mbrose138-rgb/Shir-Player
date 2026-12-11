@@ -62,6 +62,8 @@ data class AppSettings(
     val hiddenLibraryTabs: Set<String> = setOf("Album artists"),
     /** Set once the Album artists tab has been hidden for settings saved by older versions. */
     val albumArtistTabDefaultApplied: Boolean = false,
+    /** Set once the 0.6 defaults (developer mode off, plays at 50%, Android speed) have been applied to older settings. */
+    val v06DefaultsApplied: Boolean = false,
     /** Strip website names and similar clutter from tags when scanning (Musicolet 4.0.2). */
     val hideTagClutter: Boolean = false,
     val recentlyAddedDays: Int = 30,
@@ -146,6 +148,8 @@ data class AppSettings(
     /** Home sections in order (ids from HOME_SECTIONS) and the ones switched off. */
     val homeOrder: List<String> = emptyList(),
     val homeHidden: Set<String> = setOf("pinned", "recent", "never"),
+    /** Library tiles on Home removed by holding them (0.6). */
+    val homeHiddenTiles: Set<String> = emptySet(),
     /** Set once the default hidden Home sections have been applied to settings saved by older versions. */
     val homeDefaultsApplied: Boolean = false,
     /** One-time switch: every song remembers its position (before, only songs over 10 minutes did). */
@@ -186,9 +190,9 @@ data class AppSettings(
     /** Volume button steps: 15 = the phone's own; 30, 45 or 60 = finer steps. */
     val volumeSteps: Int = 15,
     /** Speed changes that keep the pitch use the music-quality stretcher (off = Android's standard, made for speech). */
-    val hqSpeed: Boolean = true,
+    val hqSpeed: Boolean = false,
     /** How speed changes are made: 0 music-quality (Signalsmith), 1 Android's built-in (the phone's own audio system), 2 standard (Media3 Sonic). */
-    val speedEngine: Int = 0,
+    val speedEngine: Int = 1,
     /** Music-quality speed sound: 0 Fuller, 1 Balanced, 2 Sharper. */
     val speedSound: Int = 0,
     /** Tapping the player artwork: 0 nothing, 1 play/pause, 2 show it full size, 3 change the artwork. */
