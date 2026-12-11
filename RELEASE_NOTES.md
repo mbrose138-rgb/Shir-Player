@@ -21,5 +21,7 @@
 - Now built by RFKosher.
 - Shir Player can update itself: Settings → Help and info → Check for updates, and it checks about once a day by itself.
 - Releases are now signed with one permanent key, so updates install over the old version.
+- Equaliser sounds cleaner: it leaves headroom so boosts don't distort, glides smoothly when you move a slider, and no longer squeezes loud songs.
+- Backups now hold everything, including ratings and hidden songs.
 
 **Install:** download `shir-player-v0.5.0.apk` below and open it on your phone. From this version on, Shir Player can update itself: Settings → Help and info → Check for updates.

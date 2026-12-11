@@ -61,6 +61,12 @@ class LumaEqProcessor : BaseAudioProcessor() {
     private var filters = 0
     private var gainL = 1.0
     private var gainR = 1.0
+    // Smooth changes: for one buffer after a slider moves, the filters glide from the old settings to the new
+    // ones instead of jumping (a jump is the click or "zipper" sound while adjusting).
+    private var prevCoef: DoubleArray? = null
+    private var prevGainL = 1.0
+    private var prevGainR = 1.0
+    private var dither = 0x2545F491
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
@@ -85,12 +91,18 @@ class LumaEqProcessor : BaseAudioProcessor() {
         }
         list += lowShelf(100.0, c.bassDb.toDouble())
         val keepState = list.size == filters && state.size == list.size * channels * 4
+        prevCoef = if (keepState && built != null && builtRate == rate) coef else null
+        prevGainL = gainL; prevGainR = gainR
         filters = list.size
         coef = DoubleArray(filters * 5).also { a -> list.forEachIndexed { i, k -> k.copyInto(a, i * 5) } }
         if (!keepState) state = DoubleArray(filters * channels * 4)
-        val pre = 10.0.pow(c.preampDb / 20.0)
+        // Automatic headroom: turn the whole signal down by the biggest boost, so boosted bands don't push
+        // the music past full scale and distort (the main cause of a harsh, crackly equaliser).
+        val maxBoost = maxOf(0f, c.gainsDb.maxOrNull() ?: 0f, c.bassDb)
+        val pre = 10.0.pow((c.preampDb - maxBoost) / 20.0)
         gainL = pre * (if (c.balance > 0) 1.0 - c.balance else 1.0)
         gainR = pre * (if (c.balance < 0) 1.0 + c.balance else 1.0)
+        if (prevCoef == null) { prevGainL = gainL; prevGainR = gainR }
         built = c; builtRate = rate
     }
 
@@ -119,19 +131,32 @@ class LumaEqProcessor : BaseAudioProcessor() {
         if (built != c || builtRate != rate) rebuild(c)
         val inp = inputBuffer.order(ByteOrder.nativeOrder())
         out.order(ByteOrder.nativeOrder())
+        // Just changed: glide from the old filters to the new ones across this buffer
+        val from = prevCoef
+        val totalFrames = (size / 2 / channels).coerceAtLeast(1)
+        val cur = if (from != null) DoubleArray(coef.size) else coef
         var ch = 0
+        var frame = 0
         while (inp.remaining() >= 2) {
+            if (from != null && ch == 0) {
+                val t = frame.toDouble() / totalFrames
+                for (i in cur.indices) cur[i] = from[i] + (coef[i] - from[i]) * t
+            }
             var x = inp.short.toDouble()
             for (f in 0 until filters) {
                 val k = f * 5; val s = (f * channels + ch) * 4
-                val y = coef[k] * x + coef[k + 1] * state[s] + coef[k + 2] * state[s + 1] - coef[k + 3] * state[s + 2] - coef[k + 4] * state[s + 3]
+                val y = cur[k] * x + cur[k + 1] * state[s] + cur[k + 2] * state[s + 1] - cur[k + 3] * state[s + 2] - cur[k + 4] * state[s + 3]
                 state[s + 1] = state[s]; state[s] = x; state[s + 3] = state[s + 2]; state[s + 2] = y
                 x = y
             }
-            x *= if (channels >= 2 && ch == 0) gainL else if (channels >= 2 && ch == 1) gainR else (gainL + gainR) / 2
-            out.putShort(softClip(x))
+            val t = if (from != null) frame.toDouble() / totalFrames else 1.0
+            val gl = prevGainL + (gainL - prevGainL) * t; val gr = prevGainR + (gainR - prevGainR) * t
+            x *= if (channels >= 2 && ch == 0) gl else if (channels >= 2 && ch == 1) gr else (gl + gr) / 2
+            out.putShort(softClip(x + tpdf()))
             ch = (ch + 1) % channels
+            if (ch == 0) frame++
         }
+        prevCoef = null; prevGainL = gainL; prevGainR = gainR
         out.flip()
         if (LumaEq.meterOn) meter(out)
     }
@@ -141,10 +166,21 @@ class LumaEqProcessor : BaseAudioProcessor() {
      * is the crackly, harsh sound; this rounds the peaks off smoothly instead, and only near the top.
      */
     private fun softClip(x: Double): Short {
-        val t = 27000.0; val max = 32767.0
+        // Only the very top is rounded off (before, anything above 82% of full scale was squeezed, which
+        // coloured loud songs even with the equaliser flat-ish)
+        val t = 31000.0; val max = 32767.0
         val a = kotlin.math.abs(x)
         val y = if (a <= t) a else t + (max - t) * kotlin.math.tanh((a - t) / (max - t))
         return Math.round(if (x < 0) -y else y).toInt().coerceIn(-32768, 32767).toShort()
+    }
+
+    /** A tiny random "dither" (under one step of 16-bit sound) that turns rounding grit in quiet parts into soft, even hiss nobody hears. */
+    private fun tpdf(): Double {
+        dither = dither xor (dither shl 13); dither = dither xor (dither ushr 17); dither = dither xor (dither shl 5)
+        val a = (dither and 0xFFFF) / 65536.0
+        dither = dither xor (dither shl 13); dither = dither xor (dither ushr 17); dither = dither xor (dither shl 5)
+        val b = (dither and 0xFFFF) / 65536.0
+        return a - b
     }
 
     // ---------- moving bars on the equaliser screen (only while it's open)
@@ -176,5 +212,5 @@ class LumaEqProcessor : BaseAudioProcessor() {
 
     private companion object { const val METER_N = 1024 }
 
-    override fun onReset() { built = null }
+    override fun onReset() { built = null; prevCoef = null }
 }
