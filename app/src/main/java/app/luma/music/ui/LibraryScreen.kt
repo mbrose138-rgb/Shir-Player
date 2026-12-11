@@ -99,7 +99,7 @@ fun app.luma.music.data.AppSettings.libraryTabsOrdered(): List<String> =
 /** The tabs actually shown. */
 fun app.luma.music.data.AppSettings.libraryPagesShown(): List<String> = libraryTabsOrdered().filter { it !in hiddenLibraryTabs }.ifEmpty { listOf("Songs") }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(vm: MainViewModel) {
     val rows by vm.library.collectAsStateWithLifecycle()
@@ -178,14 +178,17 @@ fun LibraryScreen(vm: MainViewModel) {
                 .background(cs.surfaceContainerLow), beyondViewportPageCount = 1, key = { pages[it] }) { i ->
             val page = pages[i]
             if (rows.isEmpty() && page != "Playlists") { EmptyLibrary(vm); return@HorizontalPager }
-            when (page) {
-                "Songs" -> SongsPage(vm, rows)
-                "Albums" -> AlbumsPage(vm, rows)
-                "Artists" -> ArtistsPage(vm, rows)
-                "Album artists" -> GroupPage(vm, rows, ListKind.ALBUM_ARTIST, "album artists") { listOf(it.track.albumArtist.ifEmpty { it.track.artist }) }
-                "Genres" -> GroupPage(vm, rows, ListKind.GENRE, "genres") { listOf(it.track.genre) }
-                "Folders" -> FoldersPage(vm, rows)
-                else -> PlaylistsPage(vm)
+            // Pull down at the top of any tab to look for new or changed music
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = vm.scanning, onRefresh = { vm.rescan() }, modifier = Modifier.fillMaxSize()) {
+                when (page) {
+                    "Songs" -> SongsPage(vm, rows)
+                    "Albums" -> AlbumsPage(vm, rows)
+                    "Artists" -> ArtistsPage(vm, rows)
+                    "Album artists" -> GroupPage(vm, rows, ListKind.ALBUM_ARTIST, "album artists") { listOf(it.track.albumArtist.ifEmpty { it.track.artist }) }
+                    "Genres" -> GroupPage(vm, rows, ListKind.GENRE, "genres") { listOf(it.track.genre) }
+                    "Folders" -> FoldersPage(vm, rows)
+                    else -> PlaylistsPage(vm)
+                }
             }
         }
     }
@@ -297,11 +300,17 @@ private fun AlbumsPage(vm: MainViewModel, rows: List<TrackRow>) {
 fun AlbumCollection(vm: MainViewModel, albums: List<AlbumInfo>, grid: Boolean, modifier: Modifier = Modifier) {
     val open = { a: AlbumInfo -> vm.open(Screen.Detail(ListKind.ALBUM, a.key, a.name)) }
     val cols by vm.settings.collectAsStateWithLifecycle()
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val letter = { i: Int -> scrollLetter(albums.getOrNull(i)?.name ?: "") }
+    Box(modifier) {
     if (grid) LazyVerticalGrid(
-        if (cols.albumGridColumns >= 2) GridCells.Fixed(cols.albumGridColumns) else GridCells.Adaptive(minSize = 108.dp), modifier, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 144.dp),
+        if (cols.albumGridColumns >= 2) GridCells.Fixed(cols.albumGridColumns) else GridCells.Adaptive(minSize = 108.dp), Modifier.fillMaxSize(), state = gridState, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 144.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
     ) { items(albums, key = { it.key }) { a -> AlbumTile(a, vm.groupSelected(ListKind.ALBUM, a.key), { vm.toggleGroup(ListKind.ALBUM, a.key) }) { if (vm.selection.isNotEmpty()) vm.toggleGroup(ListKind.ALBUM, a.key) else open(a) } } }
-    else LazyColumn(modifier, contentPadding = ListBottomPadding) { items(albums, key = { it.key }) { a -> AlbumRow(a, vm.groupSelected(ListKind.ALBUM, a.key), { vm.toggleGroup(ListKind.ALBUM, a.key) }) { if (vm.selection.isNotEmpty()) vm.toggleGroup(ListKind.ALBUM, a.key) else open(a) } } }
+    else LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) { items(albums, key = { it.key }) { a -> AlbumRow(a, vm.groupSelected(ListKind.ALBUM, a.key), { vm.toggleGroup(ListKind.ALBUM, a.key) }) { if (vm.selection.isNotEmpty()) vm.toggleGroup(ListKind.ALBUM, a.key) else open(a) } } }
+    if (albums.size > 20) { if (grid) FastScroller(gridState, albums.size, letter, Modifier.align(Alignment.CenterStart)) else FastScroller(listState, albums.size, letter, Modifier.align(Alignment.CenterStart)) }
+    }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -379,8 +388,12 @@ private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
             { o, r -> vm.updateSettings { it.copy(artistSort = o, artistSortReverse = r) } }) {
             ViewToggle(settings.artistsAsGrid) { g -> vm.updateSettings { it.copy(artistsAsGrid = g) } }
         }
+        val artistGrid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+        val artistList = androidx.compose.foundation.lazy.rememberLazyListState()
+        val artistLetter = { i: Int -> scrollLetter(artistsShown.getOrNull(i)?.name ?: "") }
+        Box(Modifier.fillMaxSize()) {
         if (settings.artistsAsGrid) LazyVerticalGrid(
-            GridCells.Adaptive(minSize = 108.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 144.dp),
+            GridCells.Adaptive(minSize = 108.dp), Modifier.fillMaxSize(), state = artistGrid, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 144.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(artistsShown, key = { it.name }) { a ->
@@ -396,7 +409,7 @@ private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
                     Text("${a.songs} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+        } else LazyColumn(Modifier.fillMaxSize(), state = artistList, contentPadding = ListBottomPadding) {
             if (artistsShown.isEmpty() && query.isNotBlank()) item { NoMatches(query) }
             items(artistsShown, key = { it.name }) { a ->
                 val sel = vm.groupSelected(ListKind.ARTIST, a.name)
@@ -417,6 +430,9 @@ private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
                 }
             }
         }
+        if (artistsShown.size > 20) { if (settings.artistsAsGrid) FastScroller(artistGrid, artistsShown.size, artistLetter, Modifier.align(Alignment.CenterStart))
+            else FastScroller(artistList, artistsShown.size, artistLetter, Modifier.align(Alignment.CenterStart)) }
+        }
     }
 }
 
@@ -435,7 +451,9 @@ private fun GroupPage(vm: MainViewModel, rows: List<TrackRow>, kind: ListKind, n
     }
     var query by rememberSaveable(noun) { mutableStateOf("") }
     val shownGroups = remember(groups, query) { groups.filter { matchesQuery(query, it.first) } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+    val groupState = androidx.compose.foundation.lazy.rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = groupState, contentPadding = ListBottomPadding) {
         item { ListSearch(query, { query = it }, "Search ${groups.size} $noun") }
         item { SortHeader("${groups.size} $noun", GroupSort.entries, st.genreSort, st.genreSortReverse, { it.label() },
             { o, r -> vm.updateSettings { it.copy(genreSort = o, genreSortReverse = r) } }) }
@@ -454,6 +472,8 @@ private fun GroupPage(vm: MainViewModel, rows: List<TrackRow>, kind: ListKind, n
                 }
             }
         }
+    }
+    if (shownGroups.size > 20) FastScroller(groupState, shownGroups.size, { i -> scrollLetter(shownGroups.getOrNull(i)?.first ?: "") }, Modifier.align(Alignment.CenterStart))
     }
 }
 

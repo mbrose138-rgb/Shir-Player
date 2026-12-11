@@ -152,7 +152,7 @@ fun TrackList(
                 }
             }
         }
-        if (shown.size > 40) FastScroller(state, shown.size, { idx -> scrollLabel(shown[idx.coerceIn(shown.indices)]) }, Modifier.align(Alignment.CenterEnd))
+        if (shown.size > 20) FastScroller(state, shown.size, { idx -> scrollLabel(shown[idx.coerceIn(shown.indices)]) }, Modifier.align(Alignment.CenterStart))
     }
 
     menuFor?.let { (r, i) ->
@@ -166,46 +166,65 @@ fun TrackList(
 }
 
 /**
- * Pixel-style fast scroller: a slim pill on the right edge that appears while scrolling; drag it to
- * jump, with a bubble showing the letter you're at (Musicolet 5.2 A–Z scrolling).
+ * Pixel-style fast scroller on the left edge: a slim thumb that is always there (brighter while scrolling);
+ * drag it to jump, with a bubble showing the letter you're at (Musicolet 5.2 A–Z scrolling).
  */
 @Composable
-fun FastScroller(state: LazyListState, count: Int, label: (Int) -> String, modifier: Modifier = Modifier) {
+fun FastScroller(state: LazyListState, count: Int, label: (Int) -> String, modifier: Modifier = Modifier) =
+    FastScrollerCore(count, { state.firstVisibleItemIndex }, { state.layoutInfo.totalItemsCount }, state.isScrollInProgress,
+        { state.scrollToItem(it) }, label, modifier)
+
+/** The same for grids (albums and artists shown as tiles). */
+@Composable
+fun FastScroller(state: androidx.compose.foundation.lazy.grid.LazyGridState, count: Int, label: (Int) -> String, modifier: Modifier = Modifier) =
+    FastScrollerCore(count, { state.firstVisibleItemIndex }, { state.layoutInfo.totalItemsCount }, state.isScrollInProgress,
+        { state.scrollToItem(it) }, label, modifier)
+
+/** First letter for the scroller bubble: A–Z (or any alphabet, e.g. Hebrew), digits and symbols as #. */
+fun scrollLetter(name: String): String = name.trim().firstOrNull()?.let { if (it.isLetter()) it.uppercaseChar().toString() else "#" } ?: "#"
+
+@Composable
+private fun FastScrollerCore(count: Int, firstIndex: () -> Int, totalItems: () -> Int, scrolling: Boolean,
+                             scrollTo: suspend (Int) -> Unit, label: (Int) -> String, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     var dragging by remember { mutableStateOf(false) }
     var dragFrac by remember { mutableStateOf(0f) }
     var trackPx by remember { mutableStateOf(1) }
-    val headerCount by remember { derivedStateOf { (state.layoutInfo.totalItemsCount - count).coerceAtLeast(0) } }
+    val headerCount by remember { derivedStateOf { (totalItems() - count).coerceAtLeast(0) } }
     val frac by remember { derivedStateOf {
-        if (dragging) dragFrac else ((state.firstVisibleItemIndex - headerCount).coerceAtLeast(0) / (count - 1).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        if (dragging) dragFrac else ((firstIndex() - headerCount).coerceAtLeast(0) / (count - 1).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
     } }
-    val visible = dragging || state.isScrollInProgress
-    val alpha by androidx.compose.animation.core.animateFloatAsState(if (visible) 1f else 0f,
-        androidx.compose.animation.core.tween(if (visible) 120 else 900, delayMillis = if (visible) 0 else 700), label = "scroller")
+    val active = dragging || scrolling
+    val alpha by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0.45f,
+        androidx.compose.animation.core.tween(if (active) 120 else 900, delayMillis = if (active) 0 else 700), label = "scroller")
     fun jump(y: Float) {
         dragFrac = (y / trackPx).coerceIn(0f, 1f)
         val idx = (dragFrac * (count - 1)).toInt()
-        scope.launch { state.scrollToItem(headerCount + idx) }
+        scope.launch { scrollTo(headerCount + idx) }
     }
     val thumbH = 44.dp
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxHeight().padding(top = 8.dp, bottom = 150.dp).width(30.dp)
-        .graphicsLayer { this.alpha = alpha }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxHeight().padding(top = 8.dp, bottom = 150.dp).width(22.dp)
         .onSizeChanged { trackPx = it.height.coerceAtLeast(1) }
-        // Only touchable while shown, so the ⋮ buttons underneath keep working when the list is idle.
-        .then(if (alpha > 0.05f) Modifier.pointerInput(count) {
+        .pointerInput(count) {
             detectVerticalDragGestures(
                 onDragStart = { o -> dragging = true; jump(o.y) },
                 onDragEnd = { dragging = false }, onDragCancel = { dragging = false },
             ) { change, _ -> change.consume(); jump(change.position.y) }
-        } else Modifier)) {
+        }) {
         val travel = maxHeight - thumbH
-        Box(Modifier.align(Alignment.TopEnd).offset(y = travel * frac).padding(end = 4.dp).width(6.dp).height(thumbH)
-            .clip(CircleShape).background(if (dragging) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.6f)))
-        if (dragging) Box(Modifier.align(Alignment.TopEnd).offset(x = (-18).dp, y = (travel * frac) - 6.dp).size(56.dp)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 6.dp))
+        Box(Modifier.align(Alignment.TopStart).offset(y = travel * frac).padding(start = 4.dp).width(if (dragging) 8.dp else 5.dp).height(thumbH)
+            .graphicsLayer { this.alpha = alpha }
+            .clip(CircleShape).background(if (dragging) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.7f)))
+    }
+    // The letter bubble sits just to the right of the thumb while dragging
+    if (dragging) Box(Modifier.fillMaxHeight().padding(top = 8.dp, bottom = 150.dp)) {
+        val travelPx = (trackPx - with(androidx.compose.ui.platform.LocalDensity.current) { thumbH.toPx() }).coerceAtLeast(0f)
+        val y = with(androidx.compose.ui.platform.LocalDensity.current) { (travelPx * frac).toDp() }
+        Box(Modifier.offset(x = 24.dp, y = y - 6.dp).size(56.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 6.dp, bottomEnd = 28.dp))
             .background(cs.primaryContainer), contentAlignment = Alignment.Center) {
-            val idx = (frac * (count - 1)).toInt()
+            val idx = (frac * (count - 1)).toInt().coerceIn(0, (count - 1).coerceAtLeast(0))
             Text(label(idx), style = MaterialTheme.typography.headlineSmall, color = cs.onPrimaryContainer)
         }
     }
