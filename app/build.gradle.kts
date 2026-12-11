@@ -27,13 +27,25 @@ android {
         }
     }
 
+    // The permanent release key comes from GitHub secrets (see .github/workflows/build.yml). Every release must be
+    // signed with the same key, or Android refuses to install it over the old version (in-app updates need this).
+    val releaseKeystore = System.getenv("SIGNING_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (releaseKeystore != null) create("release") {
+            storeFile = releaseKeystore
+            storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+            keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+            keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
             // R8 makes Compose much faster than the debug build (no debug checks, optimised library code).
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so CI output installs; replace with a real keystore for distribution.
-            signingConfig = signingConfigs.getByName("debug")
+            // The permanent release key when it's available; otherwise the debug key (test builds only)
+            signingConfig = if (releaseKeystore != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 

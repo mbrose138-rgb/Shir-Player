@@ -154,6 +154,9 @@ data class AppSettings(
     val resumeOffApplied: Boolean = false,
     /** Several queues (off = one queue only: playing a list replaces it). */
     val multipleQueues: Boolean = true,
+    /** Look for a newer version on GitHub about once a day. */
+    val autoCheckUpdates: Boolean = true,
+    val lastUpdateCheck: Long = 0,
     /** Library tabs in the order chosen in Settings → Library tabs. */
     val libraryTabOrder: List<String> = emptyList(),
     /** "Hide from library" in song menus (off by default). */

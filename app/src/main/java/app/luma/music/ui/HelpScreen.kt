@@ -41,6 +41,8 @@ private val WHATS_NEW = listOf(
         "Your Mix is a different blend each time",
         "If the app ever crashes, it offers to share a crash report next time it opens",
         "Now built by RFKosher",
+        "Shir Player can update itself: Settings → Help and info → Check for updates, and it checks about once a day by itself",
+        "Releases are now signed with one permanent key, so updates install over the old version",
     ),
     "0.4" to listOf(
         "Fuller speed sound by default, plus a Speed sound choice (Fuller, Balanced, Sharper)",

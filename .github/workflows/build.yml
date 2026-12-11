@@ -3,7 +3,11 @@ name: Build APK
 on:
   push:
     branches: ['**']
+    tags: ['v*']
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,6 +28,20 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
+      # The permanent release key, from the repository's secrets. Without it the release APK uses a
+      # throwaway debug key, which can't update an installed copy.
+      - name: Restore signing key
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_B64" ]; then
+            echo "$SIGNING_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Release key found"
+          else
+            echo "No release key secret: the release APK will use the debug key"
+          fi
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
 
@@ -38,6 +56,10 @@ jobs:
       - name: Build release APK
         id: release
         continue-on-error: true
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --stacktrace
 
       - name: Upload release APK
@@ -46,3 +68,17 @@ jobs:
         with:
           name: shir-player-release-apk
           path: app/build/outputs/apk/release/*.apk
+
+      # A tag like v0.5.0 publishes a GitHub release with the APK attached. The app's
+      # "Check for updates" reads the newest release and installs its .apk.
+      - name: Name the release APK
+        if: startsWith(github.ref, 'refs/tags/v') && steps.release.outcome == 'success'
+        run: cp app/build/outputs/apk/release/*.apk "shir-player-${GITHUB_REF_NAME}.apk"
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.release.outcome == 'success'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Shir Player ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          files: shir-player-${{ github.ref_name }}.apk

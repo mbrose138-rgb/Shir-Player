@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.key(lang) {
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides
                     if (app.luma.music.ui.I18n.rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
-                    LumaTheme(settings.theme, settings.colorTheme) { LumaRoot(vm); app.luma.music.ui.CrashReportDialog() }
+                    LumaTheme(settings.theme, settings.colorTheme) { LumaRoot(vm); app.luma.music.ui.CrashReportDialog(); app.luma.music.ui.UpdateDialog() }
                 }
             }
         }
@@ -74,6 +74,12 @@ class MainActivity : ComponentActivity() {
             vm.selectTab(when (start) { app.luma.music.data.StartTab.PLAYING -> app.luma.music.ui.Tab.PLAYING; app.luma.music.data.StartTab.LIBRARY -> app.luma.music.ui.Tab.LIBRARY; else -> app.luma.music.ui.Tab.HOME })
             // Show the saved library first; scan for new/removed files a moment later so startup stays quick
             vm.playStartupPlaylistIfDue(s)
+            // About once a day: is there a newer Shir Player on GitHub?
+            if (s.autoCheckUpdates && System.currentTimeMillis() - s.lastUpdateCheck > 20 * 3_600_000L) launch {
+                kotlinx.coroutines.delay(4000)
+                (application as LumaApp).container.settings.update { it.copy(lastUpdateCheck = System.currentTimeMillis()) }
+                app.luma.music.ui.Updater.check(this@MainActivity, manual = false)
+            }
             if (granted && s.rescanOnLaunch) { kotlinx.coroutines.delay(2500); vm.rescan(show = false) }
         }
         if (granted && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
