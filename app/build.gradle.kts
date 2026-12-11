@@ -27,7 +27,7 @@ android {
         }
     }
 
-    // The permanent release key comes from GitHub secrets (see .github/workflows/build.yml). Every release must be
+    // The permanent release key: signing/release.p12, unlocked by the SIGNING_PASSWORD secret (see .github/workflows/build.yml). Every release must be
     // signed with the same key, or Android refuses to install it over the old version (in-app updates need this).
     val releaseKeystore = System.getenv("SIGNING_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
     signingConfigs {
