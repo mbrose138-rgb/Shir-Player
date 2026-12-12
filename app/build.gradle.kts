@@ -13,8 +13,12 @@ android {
         applicationId = "com.binnyrose.shirplayer"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.6.2"
+        // Version: change appVersion by hand for a new batch of features. Every GitHub build adds its own build
+        // number (the workflow run number), so each build is a newer version and the app's updater offers it.
+        val appVersion = "0.6.2"
+        val buildNumber = System.getenv("BUILD_NUMBER")?.toIntOrNull()
+        versionCode = buildNumber ?: 9
+        versionName = if (buildNumber != null) "$appVersion.$buildNumber" else appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Native code: the music-quality speed/pitch processor (app/src/main/cpp)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
