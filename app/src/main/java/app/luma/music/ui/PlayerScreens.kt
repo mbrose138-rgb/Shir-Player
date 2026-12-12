@@ -177,7 +177,14 @@ private fun BigButton(icon: ImageVector, desc: String, bg: Color, fg: Color, mod
 }
 
 @Composable
-fun NowPlayingScreen(vm: MainViewModel) {
+fun NowPlayingScreen(
+    vm: MainViewModel,
+    /** Swiping up on the player drags the queues page up with the finger: each move, then the release. */
+    onSheetDrag: (Float) -> Unit = {},
+    onSheetRelease: () -> Unit = {},
+) {
+    val sheetDrag by androidx.compose.runtime.rememberUpdatedState(onSheetDrag)
+    val sheetRelease by androidx.compose.runtime.rememberUpdatedState(onSheetRelease)
     val s by vm.engine.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val queues by vm.queues.collectAsStateWithLifecycle()
@@ -227,22 +234,22 @@ fun NowPlayingScreen(vm: MainViewModel) {
     val closeAt = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
     Box(Modifier.fillMaxSize()
         .pointerInput(settings.swipeDownClosesPlayer) {
-            // Swipe up anywhere on the player (not only on the bar at the bottom) opens the queues;
-            // swipe down closes the player (when that's switched on)
-            var total = 0f
-            var opened = false
-            val upAt = 60.dp.toPx()
+            // Swipe up anywhere on the player: the queues page comes up under your finger.
+            // Swipe down closes the player (when that's switched on).
+            var mode = 0   // 0 not decided yet, 1 queues page, 2 player
             detectVerticalDragGestures(
-                onDragStart = { total = 0f; opened = false },
+                onDragStart = { mode = 0 },
                 onDragEnd = {
-                    if (dragY > closeAt) { vm.playerClosedBySwipe = true; vm.playerOpen = false }
+                    if (mode == 1) sheetRelease()
+                    else if (dragY > closeAt) { vm.playerClosedBySwipe = true; vm.playerOpen = false }
                     else dragScope.launch { androidx.compose.animation.core.animate(dragY, 0f, animationSpec = androidx.compose.animation.core.tween(150)) { v, _ -> dragY = v } }
                 },
-                onDragCancel = { dragY = 0f },
+                onDragCancel = { if (mode == 1) sheetRelease() else dragY = 0f },
             ) { change, dy ->
-                change.consume(); total += dy
-                if (!opened && total < -upAt && dragY == 0f) { opened = true; vm.showQueues = true }
-                if (settings.swipeDownClosesPlayer && !opened) dragY = (dragY + dy).coerceAtLeast(0f)
+                change.consume()
+                if (mode == 0) mode = if (dy < 0f && dragY == 0f) 1 else 2
+                if (mode == 1) sheetDrag(dy)
+                else if (settings.swipeDownClosesPlayer) dragY = (dragY + dy).coerceAtLeast(0f)
             }
         }
         .graphicsLayer { translationY = dragY }

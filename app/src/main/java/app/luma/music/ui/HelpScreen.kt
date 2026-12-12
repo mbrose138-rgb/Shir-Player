@@ -29,9 +29,13 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 
 private val WHATS_NEW = listOf(
+    "0.6.1" to listOf(
+        "Queues page follows your finger: swipe up on Now Playing and it comes up with you, drag its top down and it goes down with you. Let go and it finishes the way you were going, or springs back if you only moved it a little",
+        "Swiping down on the queue's song list only scrolls the list; it no longer closes the page (drag the title area at the top to close it)",
+    ),
     "0.6" to listOf(
         "New app icon: a bold round play button in Material You blue, with a one-colour version for themed icons",
-        "Queues: swipe up anywhere on Now Playing to open them, and swipe down from the top (or pull the list down at its top) to close them",
+        "Queues: swipe up anywhere on Now Playing to open them, and swipe down from the top to close them",
         "Now Playing: a bar along the very bottom shows the next song; tap it or swipe up for the queues",
         "Now Playing: the queue button is gone from the button pill (swipe up instead)",
         "Queues: songs are the same size as in the rest of the app, and the move handle is the usual lines icon",

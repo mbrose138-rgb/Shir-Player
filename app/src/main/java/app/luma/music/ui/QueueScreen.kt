@@ -50,7 +50,6 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -62,6 +61,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,26 +80,51 @@ import app.luma.music.playback.artUri
 
 @Composable
 fun PlayingTab(vm: MainViewModel) {
-    // Queues slide up over the player (like pulling up the bar at the bottom), and slide back down
-    androidx.compose.animation.AnimatedContent(vm.showQueues, label = "queues", transitionSpec = {
-        val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-        val fade = androidx.compose.animation.core.tween<Float>(220)
-        // The queues page always stays on top while it slides in or out
-        (if (targetState) androidx.compose.animation.slideInVertically(spec) { it } togetherWith androidx.compose.animation.fadeOut(fade)
-        else androidx.compose.animation.fadeIn(fade) togetherWith androidx.compose.animation.slideOutVertically(spec) { it })
-            .apply { targetContentZIndex = if (targetState) 1f else 0f }
-    }) { queues -> if (queues) QueuesView(vm) else NowPlayingScreen(vm) }
+    // The queues page lies over the player and follows your finger: swipe up on the player to pull it up,
+    // swipe down on its top to push it back down. Let go and it finishes the way you were going
+    // (or springs back if you only moved it a little). Buttons and Back slide it all the way.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val h = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val y = remember { androidx.compose.animation.core.Animatable(if (vm.showQueues) 0f else h) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val slide = androidx.compose.animation.core.tween<Float>(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+        var dragging by remember { mutableStateOf(false) }
+        LaunchedEffect(vm.showQueues, h) { if (!dragging) y.animateTo(if (vm.showQueues) 0f else h, slide) }
+        fun drag(dy: Float) { dragging = true; scope.launch { y.snapTo((y.value + dy).coerceIn(0f, h)) } }
+        fun release(opening: Boolean) {
+            val open = if (opening) y.value < h * 0.8f else y.value < h * 0.2f
+            scope.launch {
+                y.animateTo(if (open) 0f else h, slide)
+                dragging = false
+                vm.showQueues = open
+                if (!open) vm.openedQueueId = null
+            }
+        }
+        NowPlayingScreen(vm, onSheetDrag = ::drag, onSheetRelease = { release(opening = true) })
+        // Read the position only while drawing, so dragging doesn't rebuild the screens on every frame
+        val sheetShown by remember(h) { androidx.compose.runtime.derivedStateOf { y.value < h } }
+        if (sheetShown) Box(Modifier.fillMaxSize().graphicsLayer { translationY = y.value }) {
+            QueuesView(vm, onSheetDrag = ::drag, onSheetRelease = { release(opening = false) })
+        }
+    }
 }
 
 /**
  * Queues page: the queues as cards (drag the handle to reorder, ✕ to close, tap to open), and under them the
  * songs of the open queue. Opening a queue doesn't start it: its songs show faded until you tap one.
  * The queues sit behind one row at the top showing the open queue; tap it for the drop-down with every queue.
- * Swipe down from the top (or pull the list down at its top) to go back to the player. Plain app colours (not the artwork's), so the page looks the same for every song.
+ * Drag the top of the page down to go back to the player (it follows your finger); the list itself only scrolls. Plain app colours (not the artwork's), so the page looks the same for every song.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun QueuesView(vm: MainViewModel) {
+fun QueuesView(
+    vm: MainViewModel,
+    /** Dragging the top of the page moves the whole page with the finger; then the release. */
+    onSheetDrag: (Float) -> Unit = {},
+    onSheetRelease: () -> Unit = {},
+) {
+    val sheetDrag by androidx.compose.runtime.rememberUpdatedState(onSheetDrag)
+    val sheetRelease by androidx.compose.runtime.rememberUpdatedState(onSheetRelease)
     val s by vm.engine.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val queues by vm.queues.collectAsStateWithLifecycle()
@@ -163,31 +189,11 @@ fun QueuesView(vm: MainViewModel) {
 
     androidx.activity.compose.BackHandler(enabled = dropOpen) { dropOpen = false }
     fun closePage() { vm.showQueues = false; vm.openedQueueId = null }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val closeAt = with(density) { 70.dp.toPx() }
-    // Swipe down from the top of the page closes it: on the top bar, or pulling the list down when it's already at the top
-    val pullToClose = remember {
-        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-            var pulled = 0f
-            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset,
-                                      source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y > 0f) {
-                    pulled += available.y
-                    if (pulled > closeAt) { pulled = 0f; closePage() }
-                } else if (consumed.y != 0f || available.y < 0f) pulled = 0f
-                return androidx.compose.ui.geometry.Offset.Zero
-            }
-            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity { pulled = 0f; return androidx.compose.ui.unit.Velocity.Zero }
-        }
-    }
     Box(Modifier.fillMaxSize().background(bg).statusBarsPadding()) {
     Column(Modifier.fillMaxSize()) {
+    // Only the top of the page (title and queue row) drags the page; the song list just scrolls
     Column(Modifier.pointerInput(Unit) {
-        var down = 0f
-        detectVerticalDragGestures(onDragStart = { down = 0f }) { ch, dy ->
-            ch.consume(); down += dy
-            if (down > closeAt) { down = 0f; closePage() }
-        }
+        detectVerticalDragGestures(onDragEnd = { sheetRelease() }, onDragCancel = { sheetRelease() }) { ch, dy -> ch.consume(); sheetDrag(dy) }
     }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             LabeledIconButton(Icons.Rounded.KeyboardArrowDown, "Back to player", fg, iconSize = 28.dp) { closePage() }
@@ -229,7 +235,7 @@ fun QueuesView(vm: MainViewModel) {
             Text(tr("Not playing · tap a song to start this queue"), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodySmall, color = muted)
         }
 
-        LazyColumn(Modifier.fillMaxSize().nestedScroll(pullToClose), state = listState, contentPadding = ListBottomPadding) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) {
             if (openedIsActive && qItems.size > 1) item(key = "tip") { OneTimeTip(vm, listOf("queue_swipe" to "Swipe a song sideways to remove it, or drag its handle to move it")) }
             if (qItems.isEmpty()) item(key = "empty") {
                 EmptyState(Icons.AutoMirrored.Rounded.QueueMusic, "The queue is empty", "Play a song, album or playlist and it lines up here.", button = "Shuffle all") { vm.shuffleAll() }
