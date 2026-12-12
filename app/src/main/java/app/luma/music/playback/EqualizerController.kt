@@ -18,7 +18,8 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class EqBand(val centerHz: Int, val levelMb: Int)
+/** [widthOct]: how wide the bump or dip is, in octaves (0 = automatic, from the distance to the neighbouring points). */
+data class EqBand(val centerHz: Int, val levelMb: Int, val widthOct: Float = 0f)
 
 data class EqState(
     val engine: EqEngine = EqEngine.LUMA,
@@ -161,7 +162,7 @@ class EqualizerController(private val context: Context, private val db: LumaData
             apply(base.copy(
                 enabled = o.optBoolean("lumaOn"), preset = o.optInt("lumaPreset", -1),
                 preampDb = o.optDouble("pre", 0.0).toFloat(), bassDb = o.optDouble("bass", 0.0).toFloat(), custom = true,
-                bands = (0 until pts.length()).mapNotNull { i -> pts.optJSONArray(i)?.let { p -> EqBand(p.optInt(0), p.optInt(1)) } }.sortedBy { it.centerHz },
+                bands = (0 until pts.length()).mapNotNull { i -> pts.optJSONArray(i)?.let { p -> EqBand(p.optInt(0), p.optInt(1), p.optInt(2, 0) / 100f) } }.sortedBy { it.centerHz },
             ))
             return
         }
@@ -169,13 +170,14 @@ class EqualizerController(private val context: Context, private val db: LumaData
             enabled = o.optBoolean(if (engine == EqEngine.LUMA) "lumaOn" else "enabled"),
             preset = if (engine == EqEngine.LUMA) o.optInt("lumaPreset", -1) else o.optInt("preset", -1),
             preampDb = o.optDouble("pre", 0.0).toFloat(), bassDb = o.optDouble("bass", 0.0).toFloat(),
-            bands = base.bands.mapIndexed { i, b -> b.copy(levelMb = levels?.optInt(i, 0) ?: 0) },
+            bands = base.bands.mapIndexed { i, b -> b.copy(levelMb = levels?.optInt(i, 0) ?: 0,
+                widthOct = (if (engine == EqEngine.LUMA) o.optJSONArray("w$lumaBands")?.optInt(i, 0) ?: 0 else 0) / 100f) },
         ))
     }
 
     private fun pushLuma(s: EqState) {
         LumaEq.config = if (engine == EqEngine.LUMA)
-            EqConfig(s.enabled, s.bands.map { it.levelMb / 100f }, s.preampDb, s.bassDb, balance, s.bands.map { it.centerHz.toFloat() })
+            EqConfig(s.enabled, s.bands.map { it.levelMb / 100f }, s.preampDb, s.bassDb, balance, s.bands.map { it.centerHz.toFloat() }, s.bands.map { it.widthOct })
         else EqConfig(balance != 0f, List(1) { 0f }, 0f, 0f, balance) // balance works with either engine
     }
 
@@ -203,8 +205,8 @@ class EqualizerController(private val context: Context, private val db: LumaData
             if (engine == EqEngine.LUMA) {
                 o.put("lumaOn", s.enabled).put("lumaPreset", s.preset)
                     .put("pre", s.preampDb.toDouble()).put("bass", s.bassDb.toDouble())
-                if (s.custom) o.put("pts", JSONArray(s.bands.map { JSONArray(listOf(it.centerHz, it.levelMb)) }))
-                else { o.remove("pts"); o.put("luma$lumaBands", JSONArray(s.bands.map { it.levelMb })) }
+                if (s.custom) o.put("pts", JSONArray(s.bands.map { JSONArray(listOf(it.centerHz, it.levelMb, (it.widthOct * 100).toInt())) }))
+                else { o.remove("pts"); o.put("luma$lumaBands", JSONArray(s.bands.map { it.levelMb })); o.put("w$lumaBands", JSONArray(s.bands.map { (it.widthOct * 100).toInt() })) }
             } else o.put("enabled", s.enabled).put("preset", s.preset).put("bands", JSONArray(s.bands.map { it.levelMb }))
             db.misc().upsertDevice(d.copy(eqJson = o.toString()))
         }
@@ -256,8 +258,16 @@ class EqualizerController(private val context: Context, private val db: LumaData
         val hi = if (i < s.bands.lastIndex) (s.bands[i + 1].centerHz / 1.09).toInt() else 20000
         val canSlide = engine == EqEngine.LUMA
         val f = if (canSlide && lo < hi) hz.coerceIn(lo, hi) else s.bands[i].centerHz
-        val nb = s.bands.mapIndexed { j, b -> if (j == i) EqBand(f, mb.coerceIn(s.minMb, s.maxMb)) else b }
+        val nb = s.bands.mapIndexed { j, b -> if (j == i) b.copy(centerHz = f, levelMb = mb.coerceIn(s.minMb, s.maxMb)) else b }
         apply(s.copy(bands = nb, preset = -1, custom = s.custom || (canSlide && f != s.bands[i].centerHz)))
+        if (persist) save()
+    }
+
+    /** How wide point [i]'s bump or dip is, in octaves (0 = automatic). Shir engine only. */
+    fun setWidth(i: Int, oct: Float, persist: Boolean = true) {
+        val s = _state.value
+        if (engine != EqEngine.LUMA || i !in s.bands.indices) return
+        apply(s.copy(preset = -1, bands = s.bands.mapIndexed { j, b -> if (j == i) b.copy(widthOct = if (oct <= 0f) 0f else oct.coerceIn(0.1f, 4f)) else b }))
         if (persist) save()
     }
 

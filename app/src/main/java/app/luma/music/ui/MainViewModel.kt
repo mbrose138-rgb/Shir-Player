@@ -679,7 +679,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         message = "Exported ${rows.size} songs"
     }
 
+    /** Where you were: kept while the app is running, so leaving and coming back reopens the same page. */
+    data class NavSnapshot(val tab: Tab, val stack: List<Screen>, val playerOpen: Boolean, val showQueues: Boolean, val libraryPage: Int)
+    fun snapshot() = NavSnapshot(tab, stack.toList(), playerOpen, showQueues, libraryPage)
+    fun restore(n: NavSnapshot) {
+        tab = n.tab; stack.clear()
+        // Pages that need what was being edited at the time (a choice list, tag or lyrics editor) aren't reopened
+        stack.addAll(n.stack.takeWhile { it !is Screen.Choice && it !is Screen.TagEditor && it !is Screen.LyricsEditor })
+        libraryPage = n.libraryPage
+        playerOpen = n.playerOpen; if (n.playerOpen) showQueues = n.showQueues
+    }
+
     companion object {
+        /** The page you were on when the app last went into the background (lost only if Android ends the app). */
+        @Volatile var lastNav: NavSnapshot? = null
         @Volatile private var artistSplit = Regex("\\s*(;|/| feat\\. | ft\\. | & )\\s*", RegexOption.IGNORE_CASE)
         @Volatile var groupByAlbumArtist = true
         @Volatile var ignoreArticles = true

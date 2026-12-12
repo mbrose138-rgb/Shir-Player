@@ -29,6 +29,11 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 
 private val WHATS_NEW = listOf(
+    "0.6.2" to listOf(
+        "Equaliser: a Curve width slider (the Q control in studio equalisers). Touch a dot, then make its bump or dip narrow or wide; \"Back to automatic width\" undoes it",
+        "Equaliser: smaller dots, and a dot slides side to side (frequency) as freely as up and down",
+        "Leave the app and come back while it's still running, and it opens on the same page you left",
+    ),
     "0.6.1" to listOf(
         "Queues page follows your finger: swipe up on Now Playing and it comes up with you, drag its top down and it goes down with you. Let go and it finishes the way you were going, or springs back if you only moved it a little",
         "Swiping down on the queue's song list only scrolls the list; it no longer closes the page (drag the title area at the top to close it)",

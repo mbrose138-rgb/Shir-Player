@@ -71,7 +71,10 @@ class MainActivity : ComponentActivity() {
             val s = (application as LumaApp).container.settings.flow.first()
             // As the launcher, the phone always starts on Home
             val start = if (s.useAsLauncher) app.luma.music.data.StartTab.HOME else if (s.startTab == app.luma.music.data.StartTab.LAST_USED) s.lastTab else s.startTab
-            vm.selectTab(when (start) { app.luma.music.data.StartTab.PLAYING -> app.luma.music.ui.Tab.PLAYING; app.luma.music.data.StartTab.LIBRARY -> app.luma.music.ui.Tab.LIBRARY; else -> app.luma.music.ui.Tab.HOME })
+            // Left and came back while the app was still running: reopen the page you were on
+            val back = app.luma.music.ui.MainViewModel.lastNav
+            if (back != null && !s.useAsLauncher) vm.restore(back)
+            else vm.selectTab(when (start) { app.luma.music.data.StartTab.PLAYING -> app.luma.music.ui.Tab.PLAYING; app.luma.music.data.StartTab.LIBRARY -> app.luma.music.ui.Tab.LIBRARY; else -> app.luma.music.ui.Tab.HOME })
             // Show the saved library first; scan for new/removed files a moment later so startup stays quick
             vm.playStartupPlaylistIfDue(s)
             // About once a day: is there a newer Shir Player on GitHub?
@@ -117,6 +120,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        app.luma.music.ui.MainViewModel.lastNav = vm.snapshot()
         controller?.let { MediaController.releaseFuture(it) }
         controller = null
         (application as LumaApp).container.engine.saveProgressNow()

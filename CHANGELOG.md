@@ -2,6 +2,13 @@
 
 Newest first. Each batch is one set of uploads to GitHub.
 
+## 0.6.2
+
+### Latest additions
+- Equaliser: a Curve width slider (the Q control in studio equalisers). Touch a dot, then make its bump or dip narrow or wide; "Back to automatic width" undoes it.
+- Equaliser: smaller dots, and a dot slides side to side (frequency) as freely as up and down.
+- Leave the app and come back while it's still running, and it opens on the same page you left.
+
 ## 0.6.1
 
 ### Latest additions

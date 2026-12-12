@@ -77,6 +77,8 @@ fun EqualizerScreen(vm: MainViewModel) {
     val st by vm.settings.collectAsStateWithLifecycle()
     val luma = eq.engine == EqEngine.LUMA
     val cs = MaterialTheme.colorScheme
+    // The dot last touched on the curve: its width slider shows under the curve
+    var sel by remember { mutableStateOf(-1) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
@@ -92,9 +94,34 @@ fun EqualizerScreen(vm: MainViewModel) {
             } else {
                 item { PillSwitch(listOf(tr("Sliders"), tr("Curve")), if (st.eqCurveView) 1 else 0) { i -> vm.updateSettings { it.copy(eqCurveView = i == 1) } } }
                 if (st.eqCurveView) {
-                    item { EqCurve(eq, luma, vm) }
+                    item { EqCurve(eq, luma, vm, sel) { sel = it } }
+                    // Curve width (Q in studio equalisers): how wide or narrow the chosen dot's bump or dip is
+                    if (luma && sel in eq.bands.indices) item {
+                        val b = eq.bands[sel]
+                        val f = eq.bands.map { it.centerHz.toDouble() }
+                        val auto = run {
+                            val left = if (sel > 0) ln(f[sel] / f[sel - 1]) / ln(2.0) else Double.MAX_VALUE
+                            val right = if (sel < f.lastIndex) ln(f[sel + 1] / f[sel]) / ln(2.0) else Double.MAX_VALUE
+                            minOf(left, right).let { if (it == Double.MAX_VALUE) 1.0 else it }.coerceIn(0.2, 3.0).toFloat()
+                        }
+                        val oct = if (b.widthOct > 0f) b.widthOct else auto
+                        val q = sqrt(2.0.pow(oct.toDouble())) / (2.0.pow(oct.toDouble()) - 1.0)
+                        Column(Modifier.padding(top = 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(tr("Curve width") + " · " + hzLabel(b.centerHz), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = cs.primary)
+                                Text((if (b.widthOct > 0f) "" else tr("Auto") + " · ") + "Q %.1f".format(q), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(tr("Narrow"), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                Slider(oct, { vm.engine.eq.setWidth(sel, it, persist = false) }, Modifier.weight(1f).padding(horizontal = 8.dp),
+                                    valueRange = 0.1f..4f, enabled = eq.enabled, onValueChangeFinished = { vm.engine.eq.commit() })
+                                Text(tr("Wide"), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                            }
+                            if (b.widthOct > 0f) TextButton({ vm.engine.eq.setWidth(sel, 0f) }) { Text(tr("Back to automatic width")) }
+                        }
+                    }
                     item {
-                        Text(tr(if (luma) "Drag a dot up, down or sideways. Tap empty space to add a dot; double-tap a dot to remove it."
+                        Text(tr(if (luma) "Drag a dot up, down or sideways. Touch a dot to change how wide its curve is. Tap empty space to add a dot; double-tap a dot to remove it."
                                 else "Drag a dot up or down. The phone's own equaliser has fixed points."),
                             Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
@@ -228,7 +255,7 @@ private fun responseDb(eq: EqState, luma: Boolean, hz: Double): Double {
         if (b.levelMb == 0) return@forEachIndexed
         val left = if (i > 0) ln(f[i] / f[i - 1]) / ln(2.0) else Double.MAX_VALUE
         val right = if (i < f.lastIndex) ln(f[i + 1] / f[i]) / ln(2.0) else Double.MAX_VALUE
-        val oct = minOf(left, right).let { if (it == Double.MAX_VALUE) 1.0 else it }.coerceIn(0.2, 3.0)
+        val oct = if (b.widthOct > 0f) b.widthOct.toDouble().coerceIn(0.1, 4.0) else minOf(left, right).let { if (it == Double.MAX_VALUE) 1.0 else it }.coerceIn(0.2, 3.0)
         val q = sqrt(2.0.pow(oct)) / (2.0.pow(oct) - 1.0)
         db += biquadDb(peakingCoef(f[i], q, b.levelMb / 100.0, rate), hz, rate)
     }
@@ -256,7 +283,7 @@ private fun biquadDb(k: DoubleArray, hz: Double, rate: Double): Double {
 }
 
 @Composable
-private fun EqCurve(eq: EqState, luma: Boolean, vm: MainViewModel) {
+private fun EqCurve(eq: EqState, luma: Boolean, vm: MainViewModel, selected: Int = -1, onSelect: (Int) -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val touch = with(density) { 30.dp.toPx() }
@@ -306,6 +333,7 @@ private fun EqCurve(eq: EqState, luma: Boolean, vm: MainViewModel) {
                         val w = size.width.toFloat(); val h = size.height.toFloat()
                         val i = nearest(current, down.position, w, h, pad, minDb, maxDb, touch)
                         if (i < 0) return@awaitEachGesture
+                        onSelect(i)
                         // Where on the dot the finger landed, so the dot doesn't jump to the fingertip
                         val b0 = current.bands[i]
                         val gx = down.position.x - xOf(b0.centerHz.toDouble(), w)
@@ -319,8 +347,8 @@ private fun EqCurve(eq: EqState, luma: Boolean, vm: MainViewModel) {
                             if (!moved) { moved = true; dragging = i }
                             ch.consume()
                             val db = maxDb - (ch.position.y - gy - pad) / (h - 2 * pad) * (maxDb - minDb)
-                            // Sideways only once the finger has clearly moved sideways, so an up/down drag keeps its frequency
-                            val hz = if (abs(ch.position.x - down.position.x) > touch) hzOf(ch.position.x - gx, w).toInt() else b0.centerHz
+                            // Up/down changes the level, side to side the frequency, both at once
+                            val hz = hzOf(ch.position.x - gx, w).toInt()
                             vm.engine.eq.movePoint(i, hz, (db * 100).toInt(), persist = false)
                         }
                         if (moved) { vm.engine.eq.commit(); dragging = -1 }
@@ -350,8 +378,10 @@ private fun EqCurve(eq: EqState, luma: Boolean, vm: MainViewModel) {
                 // the dots
                 eq.bands.forEachIndexed { i, b ->
                     val c = Offset(xOf(b.centerHz.toDouble(), w), yOf((b.levelMb / 100.0).coerceIn(minDb.toDouble(), maxDb.toDouble())))
-                    val r = if (i == dragging) 30f else 22f
-                    drawCircle(cs.surfaceContainerLowest, r + 5f, c)
+                    // Small dots (the finger can still grab them from a little way off); the chosen one has a ring
+                    val r = with(density) { (if (i == dragging) 9.dp else 6.dp).toPx() }
+                    if (i == selected) drawCircle(col.copy(alpha = 0.35f), r + with(density) { 6.dp.toPx() }, c)
+                    drawCircle(cs.surfaceContainerLowest, r + 3f, c)
                     drawCircle(col, r, c)
                 }
             }

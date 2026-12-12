@@ -22,6 +22,8 @@ data class EqConfig(
     val balance: Float = 0f, // -1 = left only, +1 = right only
     /** Centre of each band (hand-placed points); empty = evenly spaced for gainsDb.size bands. */
     val freqsHz: List<Float> = emptyList(),
+    /** Width of each band in octaves; 0 (or missing) = automatic from the neighbouring bands. */
+    val widthsOct: List<Float> = emptyList(),
 )
 
 object LumaEq {
@@ -85,7 +87,8 @@ class LumaEqProcessor : BaseAudioProcessor() {
             // Width from the distance to the nearest neighbouring point (hand-placed points can be close or far apart)
             val left = if (i > 0) Math.log(f.toDouble() / cs[i - 1]) / Math.log(2.0) else Double.MAX_VALUE
             val right = if (i < cs.lastIndex) Math.log(cs[i + 1].toDouble() / f) / Math.log(2.0) else Double.MAX_VALUE
-            val oct = minOf(left, right).let { if (it == Double.MAX_VALUE) 1.0 else it }.coerceIn(0.2, 3.0)
+            val set = c.widthsOct.getOrNull(i) ?: 0f
+            val oct = if (set > 0f) set.toDouble().coerceIn(0.1, 4.0) else minOf(left, right).let { if (it == Double.MAX_VALUE) 1.0 else it }.coerceIn(0.2, 3.0)
             val q = sqrt(2.0.pow(oct)) / (2.0.pow(oct) - 1.0)
             list += if (f < nyq) peaking(f.toDouble(), q, c.gainsDb[i].toDouble()) else doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0)
         }
