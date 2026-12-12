@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -77,8 +79,8 @@ fun EqualizerScreen(vm: MainViewModel) {
     val st by vm.settings.collectAsStateWithLifecycle()
     val luma = eq.engine == EqEngine.LUMA
     val cs = MaterialTheme.colorScheme
-    // The dot last touched on the curve: its width slider shows under the curve
-    var sel by remember { mutableStateOf(-1) }
+    // While the equaliser is off, touching a control says so instead of doing nothing
+    fun guard(action: () -> Unit) { if (eq.enabled) action() else vm.message = tr("Turn the equaliser on first to adjust") }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { vm.back() }
@@ -94,34 +96,29 @@ fun EqualizerScreen(vm: MainViewModel) {
             } else {
                 item { PillSwitch(listOf(tr("Sliders"), tr("Curve")), if (st.eqCurveView) 1 else 0) { i -> vm.updateSettings { it.copy(eqCurveView = i == 1) } } }
                 if (st.eqCurveView) {
-                    item { EqCurve(eq, luma, vm, sel) { sel = it } }
-                    // Curve width (Q in studio equalisers): how wide or narrow the chosen dot's bump or dip is
-                    if (luma && sel in eq.bands.indices) item {
-                        val b = eq.bands[sel]
-                        val f = eq.bands.map { it.centerHz.toDouble() }
-                        val auto = run {
-                            val left = if (sel > 0) ln(f[sel] / f[sel - 1]) / ln(2.0) else Double.MAX_VALUE
-                            val right = if (sel < f.lastIndex) ln(f[sel + 1] / f[sel]) / ln(2.0) else Double.MAX_VALUE
-                            minOf(left, right).let { if (it == Double.MAX_VALUE) 1.0 else it }.coerceIn(0.2, 3.0).toFloat()
-                        }
-                        val oct = if (b.widthOct > 0f) b.widthOct else auto
-                        val q = sqrt(2.0.pow(oct.toDouble())) / (2.0.pow(oct.toDouble()) - 1.0)
-                        Column(Modifier.padding(top = 10.dp)) {
+                    item { EqCurve(eq, luma, vm) }
+                    // Curve width (Q in studio equalisers), always under the graph: how wide each bump or dip is,
+                    // i.e. how much moving one dot pulls the line around its neighbours
+                    if (luma) item {
+                        val set = eq.bands.firstOrNull()?.widthOct ?: 0f
+                        val oct = if (set > 0f) set else 1f
+                        Column(Modifier.padding(top = 8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(tr("Curve width") + " · " + hzLabel(b.centerHz), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = cs.primary)
-                                Text((if (b.widthOct > 0f) "" else tr("Auto") + " · ") + "Q %.1f".format(q), style = MaterialTheme.typography.bodySmall)
+                                Text(tr("Curve width"), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = cs.primary)
+                                if (set > 0f) TextButton({ guard { vm.engine.eq.setWidthAll(0f) } }) { Text(tr("Auto")) }
+                                Text(if (set > 0f) "Q %.1f".format(sqrt(2.0.pow(oct.toDouble())) / (2.0.pow(oct.toDouble()) - 1.0)) else tr("Auto"),
+                                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(tr("Narrow"), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                                Slider(oct, { vm.engine.eq.setWidth(sel, it, persist = false) }, Modifier.weight(1f).padding(horizontal = 8.dp),
-                                    valueRange = 0.1f..4f, enabled = eq.enabled, onValueChangeFinished = { vm.engine.eq.commit() })
+                                Slider(oct, { v -> guard { vm.engine.eq.setWidthAll(v, persist = false) } }, Modifier.weight(1f).padding(horizontal = 8.dp),
+                                    valueRange = 0.1f..4f, onValueChangeFinished = { if (eq.enabled) vm.engine.eq.commit() })
                                 Text(tr("Wide"), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                             }
-                            if (b.widthOct > 0f) TextButton({ vm.engine.eq.setWidth(sel, 0f) }) { Text(tr("Back to automatic width")) }
                         }
                     }
                     item {
-                        Text(tr(if (luma) "Drag a dot up, down or sideways. Touch a dot to change how wide its curve is. Tap empty space to add a dot; double-tap a dot to remove it."
+                        Text(tr(if (luma) "Drag a dot up, down or sideways. Tap empty space to add a dot; double-tap a dot to remove it."
                                 else "Drag a dot up or down. The phone's own equaliser has fixed points."),
                             Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
@@ -139,8 +136,8 @@ fun EqualizerScreen(vm: MainViewModel) {
                     }
                 }
                 if (luma) {
-                    item { DbSlider(tr("Pre-amp"), eq.preampDb, -12f..12f, eq.enabled) { vm.engine.eq.setPreamp(it) } }
-                    item { DbSlider(tr("Bass boost"), eq.bassDb, 0f..12f, eq.enabled) { vm.engine.eq.setBass(it) } }
+                    item { DbSlider(tr("Pre-amp"), eq.preampDb, -12f..12f, true) { v -> guard { vm.engine.eq.setPreamp(v) } } }
+                    item { DbSlider(tr("Bass boost"), eq.bassDb, 0f..12f, true) { v -> guard { vm.engine.eq.setBass(v) } } }
                 }
                 if (!st.eqCurveView) {
                     item { Text(tr("Bands"), style = MaterialTheme.typography.labelLarge, color = cs.primary, modifier = Modifier.padding(top = 10.dp)) }
@@ -150,7 +147,7 @@ fun EqualizerScreen(vm: MainViewModel) {
                                 Text(hzLabel(b.centerHz), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                 Text("%+.1f dB".format(b.levelMb / 100f), style = MaterialTheme.typography.bodySmall)
                             }
-                            Slider(b.levelMb.toFloat(), { vm.engine.eq.setBand(i, it.toInt()) }, valueRange = eq.minMb.toFloat()..eq.maxMb.toFloat(), enabled = eq.enabled)
+                            Slider(b.levelMb.toFloat(), { v -> guard { vm.engine.eq.setBand(i, v.toInt()) } }, valueRange = eq.minMb.toFloat()..eq.maxMb.toFloat())
                         }
                     }
                 }
@@ -283,7 +280,7 @@ private fun biquadDb(k: DoubleArray, hz: Double, rate: Double): Double {
 }
 
 @Composable
-private fun EqCurve(eq: EqState, luma: Boolean, vm: MainViewModel, selected: Int = -1, onSelect: (Int) -> Unit = {}) {
+private fun EqCurve(eq: EqState, luma: Boolean, vm: MainViewModel) {
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val touch = with(density) { 30.dp.toPx() }
@@ -312,7 +309,10 @@ private fun EqCurve(eq: EqState, luma: Boolean, vm: MainViewModel, selected: Int
         Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainerLowest)) {
             Canvas(Modifier.fillMaxSize()
                 .pointerInput(luma, eq.enabled) {
-                    if (!eq.enabled) return@pointerInput
+                    if (!eq.enabled) {
+                        detectTapGestures(onPress = { vm.message = tr("Turn the equaliser on first to adjust") })
+                        return@pointerInput
+                    }
                     detectTapGestures(
                         onDoubleTap = { p ->
                             val i = nearest(current, p, size.width.toFloat(), size.height.toFloat(), pad, minDb, maxDb, touch)
@@ -333,7 +333,6 @@ private fun EqCurve(eq: EqState, luma: Boolean, vm: MainViewModel, selected: Int
                         val w = size.width.toFloat(); val h = size.height.toFloat()
                         val i = nearest(current, down.position, w, h, pad, minDb, maxDb, touch)
                         if (i < 0) return@awaitEachGesture
-                        onSelect(i)
                         // Where on the dot the finger landed, so the dot doesn't jump to the fingertip
                         val b0 = current.bands[i]
                         val gx = down.position.x - xOf(b0.centerHz.toDouble(), w)
@@ -380,13 +379,18 @@ private fun EqCurve(eq: EqState, luma: Boolean, vm: MainViewModel, selected: Int
                     val c = Offset(xOf(b.centerHz.toDouble(), w), yOf((b.levelMb / 100.0).coerceIn(minDb.toDouble(), maxDb.toDouble())))
                     // Small dots (the finger can still grab them from a little way off); the chosen one has a ring
                     val r = with(density) { (if (i == dragging) 9.dp else 6.dp).toPx() }
-                    if (i == selected) drawCircle(col.copy(alpha = 0.35f), r + with(density) { 6.dp.toPx() }, c)
                     drawCircle(cs.surfaceContainerLowest, r + 3f, c)
                     drawCircle(col, r, c)
                 }
             }
             Text("+%.0f dB".format(maxDb), Modifier.align(Alignment.TopStart).padding(8.dp), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-            Text("%.0f dB".format(minDb), Modifier.align(Alignment.BottomStart).padding(8.dp), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            Text("%.0f dB".format(minDb), Modifier.align(Alignment.BottomEnd).padding(8.dp), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            // Reset to flat: a small round button in the corner of the graph
+            Box(Modifier.align(Alignment.BottomStart).padding(6.dp).size(32.dp).clip(CircleShape).background(cs.surfaceContainerHigh)
+                .clickable { if (eq.enabled) vm.engine.eq.reset() else vm.message = tr("Turn the equaliser on first to adjust") },
+                contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Icon(Icons.Rounded.RestartAlt, tr("Reset to flat"), Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+            }
             if (dragging in eq.bands.indices) eq.bands[dragging].let { b ->
                 Text(hzLabel(b.centerHz) + " · " + "%+.1f dB".format(b.levelMb / 100f), Modifier.align(Alignment.TopCenter).padding(8.dp)
                     .clip(RoundedCornerShape(8.dp)).background(cs.inverseSurface).padding(horizontal = 8.dp, vertical = 3.dp),

@@ -271,6 +271,15 @@ class EqualizerController(private val context: Context, private val db: LumaData
         if (persist) save()
     }
 
+    /** Curve width for every point at once, in octaves (0 = automatic). Shir engine only. */
+    fun setWidthAll(oct: Float, persist: Boolean = true) {
+        val s = _state.value
+        if (engine != EqEngine.LUMA) return
+        val w = if (oct <= 0f) 0f else oct.coerceIn(0.1f, 4f)
+        apply(s.copy(preset = -1, bands = s.bands.map { it.copy(widthOct = w) }))
+        if (persist) save()
+    }
+
     /** Saves after a drag (moving a point only saves when you let go). */
     fun commit() = save()
 
@@ -298,7 +307,7 @@ class EqualizerController(private val context: Context, private val db: LumaData
         save()
     }
 
-    fun reset() { val s = _state.value; apply(s.copy(preset = -1, preampDb = 0f, bassDb = 0f, bands = s.bands.map { it.copy(levelMb = 0) })); save() }
+    fun reset() { val s = _state.value; apply(s.copy(preset = -1, preampDb = 0f, bassDb = 0f, bands = s.bands.map { it.copy(levelMb = 0, widthOct = 0f) })); save() }
 
     companion object {
         const val GLOBAL = "__global__"
