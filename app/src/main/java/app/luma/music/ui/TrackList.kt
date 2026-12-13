@@ -153,7 +153,7 @@ fun TrackList(
                 }
             }
         }
-        if (shown.size > 20) FastScroller(state, shown.size, { idx -> scrollLabel(shown[idx.coerceIn(shown.indices)]) }, Modifier.align(Alignment.CenterStart))
+        if (shown.size > 20) FastScroller(state, shown.size, { idx -> scrollLabel(shown[idx.coerceIn(shown.indices)]) }, Modifier.align(Alignment.CenterEnd))
     }
 
     menuFor?.let { (r, i) ->
@@ -167,7 +167,7 @@ fun TrackList(
 }
 
 /**
- * Pixel-style fast scroller on the left edge: a slim thumb that is always there (brighter while scrolling);
+ * Pixel-style fast scroller on the right edge: a slim thumb that is always there (brighter while scrolling);
  * drag it to jump, with a bubble showing the letter you're at (Musicolet 5.2 A–Z scrolling).
  */
 @Composable
@@ -205,28 +205,31 @@ private fun FastScrollerCore(count: Int, firstIndex: () -> Int, totalItems: () -
         scope.launch { scrollTo(headerCount + idx) }
     }
     val thumbH = 44.dp
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxHeight().padding(top = 8.dp, bottom = 150.dp).width(22.dp)
-        .onSizeChanged { trackPx = it.height.coerceAtLeast(1) }
-        .pointerInput(count) {
-            detectVerticalDragGestures(
-                onDragStart = { o -> dragging = true; jump(o.y) },
-                onDragEnd = { dragging = false }, onDragCancel = { dragging = false },
-            ) { change, _ -> change.consume(); jump(change.position.y) }
-        }) {
-        val travel = maxHeight - thumbH
-        Box(Modifier.align(Alignment.TopStart).offset(y = travel * frac).padding(start = 4.dp).width(if (dragging) 8.dp else 5.dp).height(thumbH)
-            .graphicsLayer { this.alpha = alpha }
-            .clip(CircleShape).background(if (dragging) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.7f)))
-    }
-    // The letter bubble sits just to the right of the thumb while dragging
-    if (dragging) Box(Modifier.fillMaxHeight().padding(top = 8.dp, bottom = 150.dp)) {
-        val travelPx = (trackPx - with(androidx.compose.ui.platform.LocalDensity.current) { thumbH.toPx() }).coerceAtLeast(0f)
-        val y = with(androidx.compose.ui.platform.LocalDensity.current) { (travelPx * frac).toDp() }
-        Box(Modifier.offset(x = 24.dp, y = y - 6.dp).size(56.dp)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 6.dp, bottomEnd = 28.dp))
-            .background(cs.primaryContainer), contentAlignment = Alignment.Center) {
-            val idx = (frac * (count - 1)).toInt().coerceIn(0, (count - 1).coerceAtLeast(0))
-            Text(label(idx), style = MaterialTheme.typography.headlineSmall, color = cs.onPrimaryContainer)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // Right-hand edge: the thumb hugs the right side and the letter bubble sits to its left while dragging
+    Box(modifier.fillMaxHeight().padding(top = 8.dp, bottom = 150.dp)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.align(Alignment.TopEnd).fillMaxHeight().width(22.dp)
+            .onSizeChanged { trackPx = it.height.coerceAtLeast(1) }
+            .pointerInput(count) {
+                detectVerticalDragGestures(
+                    onDragStart = { o -> dragging = true; jump(o.y) },
+                    onDragEnd = { dragging = false }, onDragCancel = { dragging = false },
+                ) { change, _ -> change.consume(); jump(change.position.y) }
+            }) {
+            val travel = maxHeight - thumbH
+            Box(Modifier.align(Alignment.TopEnd).offset(y = travel * frac).padding(end = 4.dp).width(if (dragging) 8.dp else 5.dp).height(thumbH)
+                .graphicsLayer { this.alpha = alpha }
+                .clip(CircleShape).background(if (dragging) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.7f)))
+        }
+        if (dragging) {
+            val travelPx = (trackPx - with(density) { thumbH.toPx() }).coerceAtLeast(0f)
+            val y = with(density) { (travelPx * frac).toDp() }
+            Box(Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = y - 6.dp).size(56.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 6.dp))
+                .background(cs.primaryContainer), contentAlignment = Alignment.Center) {
+                val idx = (frac * (count - 1)).toInt().coerceIn(0, (count - 1).coerceAtLeast(0))
+                Text(label(idx), style = MaterialTheme.typography.headlineSmall, color = cs.onPrimaryContainer)
+            }
         }
     }
 }

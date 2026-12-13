@@ -15,7 +15,7 @@ android {
         targetSdk = 37
         // Version: change appVersion by hand for a new batch of features. Every GitHub build adds its own build
         // number (the workflow run number), so each build is a newer version and the app's updater offers it.
-        val appVersion = "0.6.4"
+        val appVersion = "0.6.5"
         val buildNumber = System.getenv("BUILD_NUMBER")?.toIntOrNull()
         versionCode = buildNumber ?: 9
         versionName = if (buildNumber != null) "$appVersion.$buildNumber" else appVersion

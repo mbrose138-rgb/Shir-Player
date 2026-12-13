@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -132,6 +133,11 @@ fun LibraryScreen(vm: MainViewModel) {
             }
         }
     }
+    var tabsMenu by remember { mutableStateOf(false) }
+    if (tabsMenu) androidx.compose.material3.AlertDialog(onDismissRequest = { tabsMenu = false },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { tabsMenu = false }) { Text("Done") } },
+        title = { Text("Library tabs") },
+        text = { LibraryTabsEditor(vm, settings, Modifier.fillMaxWidth().heightIn(max = 460.dp), showIconsSwitch = true) })
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         // Multi-select works on Songs, Albums and Artists (long-press a tile)
         LaunchedEffect(vm.selection.isEmpty()) { if (vm.selection.isEmpty()) vm.selectedGroups.clear() }
@@ -142,17 +148,19 @@ fun LibraryScreen(vm: MainViewModel) {
             LazyRow(Modifier.weight(1f), state = chipRow, contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 itemsIndexed(pages) { i, p ->
                     val sel = pager.targetPage == i
+                    val tabColor = if (sel) cs.primary else cs.surfaceContainerHigh
+                    val tabText = if (sel) cs.onPrimary else cs.onSurface
                     if (settings.tabsAsIcons) {
-                        val ctx = androidx.compose.ui.platform.LocalContext.current
-                        Box(Modifier.size(38.dp).clip(CircleShape).background(if (sel) cs.primary else cs.surfaceContainerHigh)
-                            .combinedClickable(onClick = { vm.libraryPage = i }, onLongClick = { android.widget.Toast.makeText(ctx, tr(p), android.widget.Toast.LENGTH_SHORT).show() }),
+                        Box(Modifier.size(38.dp).clip(CircleShape).background(tabColor)
+                            .combinedClickable(onClick = { vm.libraryPage = i }, onLongClick = { tabsMenu = true }),
                             contentAlignment = Alignment.Center) {
-                            Icon(tabIcon(p), tr(p), Modifier.size(19.dp), tint = if (sel) cs.onPrimary else cs.onSurface)
+                            Icon(tabIcon(p), tr(p), Modifier.size(19.dp), tint = tabText)
                         }
-                    } else FilterChip(
-                        selected = sel, onClick = { vm.libraryPage = i }, label = { Text(tr(p)) }, shape = CircleShape,
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cs.primary, selectedLabelColor = cs.onPrimary), border = null,
-                    )
+                    } else Box(Modifier.height(34.dp).clip(CircleShape).background(tabColor)
+                            .combinedClickable(onClick = { vm.libraryPage = i }, onLongClick = { tabsMenu = true })
+                            .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                        Text(tr(p), style = MaterialTheme.typography.labelLarge, color = tabText)
+                    }
                 }
             }
         }
@@ -313,7 +321,7 @@ fun AlbumCollection(vm: MainViewModel, albums: List<AlbumInfo>, grid: Boolean, m
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
     ) { items(albums, key = { it.key }) { a -> AlbumTile(a, vm.groupSelected(ListKind.ALBUM, a.key), { vm.toggleGroup(ListKind.ALBUM, a.key) }) { if (vm.selection.isNotEmpty()) vm.toggleGroup(ListKind.ALBUM, a.key) else open(a) } } }
     else LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) { items(albums, key = { it.key }) { a -> AlbumRow(a, vm.groupSelected(ListKind.ALBUM, a.key), { vm.toggleGroup(ListKind.ALBUM, a.key) }) { if (vm.selection.isNotEmpty()) vm.toggleGroup(ListKind.ALBUM, a.key) else open(a) } } }
-    if (albums.size > 20) { if (grid) FastScroller(gridState, albums.size, letter, Modifier.align(Alignment.CenterStart)) else FastScroller(listState, albums.size, letter, Modifier.align(Alignment.CenterStart)) }
+    if (albums.size > 20) { if (grid) FastScroller(gridState, albums.size, letter, Modifier.align(Alignment.CenterEnd)) else FastScroller(listState, albums.size, letter, Modifier.align(Alignment.CenterEnd)) }
     }
 }
 
@@ -434,8 +442,8 @@ private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
                 }
             }
         }
-        if (artistsShown.size > 20) { if (settings.artistsAsGrid) FastScroller(artistGrid, artistsShown.size, artistLetter, Modifier.align(Alignment.CenterStart))
-            else FastScroller(artistList, artistsShown.size, artistLetter, Modifier.align(Alignment.CenterStart)) }
+        if (artistsShown.size > 20) { if (settings.artistsAsGrid) FastScroller(artistGrid, artistsShown.size, artistLetter, Modifier.align(Alignment.CenterEnd))
+            else FastScroller(artistList, artistsShown.size, artistLetter, Modifier.align(Alignment.CenterEnd)) }
         }
     }
 }
@@ -477,7 +485,7 @@ private fun GroupPage(vm: MainViewModel, rows: List<TrackRow>, kind: ListKind, n
             }
         }
     }
-    if (shownGroups.size > 20) FastScroller(groupState, shownGroups.size, { i -> scrollLetter(shownGroups.getOrNull(i)?.first ?: "") }, Modifier.align(Alignment.CenterStart))
+    if (shownGroups.size > 20) FastScroller(groupState, shownGroups.size, { i -> scrollLetter(shownGroups.getOrNull(i)?.first ?: "") }, Modifier.align(Alignment.CenterEnd))
     }
 }
 

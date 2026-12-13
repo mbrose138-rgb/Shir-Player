@@ -1,8 +1,6 @@
-## What's new in 0.6.4
+## What's new in 0.6.5
 
-- Progress bar: dragging it always works, on any song. A slightly slanted drag used to be taken as a swipe on the player instead.
-- New setting: Settings → Now Playing → "Progress bar: drag only". Tapping the bar then does nothing; drag it to move through the song.
-- Back returns to the same scroll position: in Settings, and after opening an artist, album, folder or playlist from a list. Switching tabs starts from the top.
-- Queues to keep: 10, and the setting now shows without developer mode.
+- The A to Z scroll bar is now on the right edge in Songs, Albums, Artists and the other lists.
+- Hold any tab at the top of Library for a pop-up: switch tabs off, hold the grip to move them, or show the tabs as text instead of icons.
 
 Check for updates in the app (Settings → Help and info), or download the .apk below.

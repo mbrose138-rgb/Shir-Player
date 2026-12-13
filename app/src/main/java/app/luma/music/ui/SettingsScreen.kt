@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -833,11 +834,23 @@ private fun ArtistSeparators(current: String, set: (String) -> Unit) {
 }
 
 @Composable
-private fun TabsPage(vm: MainViewModel, s: AppSettings) {
+private fun TabsPage(vm: MainViewModel, s: AppSettings) = LibraryTabsEditor(vm, s, Modifier.fillMaxSize(), ListBottomPadding)
+
+/** Library tabs: switch off to hide, hold the grip to move, and icons or text. Used in Settings and in the pop-up you get by holding a tab. */
+@Composable
+fun LibraryTabsEditor(vm: MainViewModel, s: AppSettings, modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(0.dp), showIconsSwitch: Boolean = false) {
     val order = s.libraryTabsOrdered()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val reorder = rememberReorderState()
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) {
+    LazyColumn(modifier, state = listState, contentPadding = padding) {
+        if (showIconsSwitch) item {
+            Row(Modifier.fillMaxWidth().clickable { vm.updateSettings { it.copy(tabsAsIcons = !it.tabsAsIcons) } }.padding(start = 20.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Show tabs as text", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(!s.tabsAsIcons, { v -> vm.updateSettings { it.copy(tabsAsIcons = !v) } })
+            }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        }
         item { Text("Hold the grip on the right and slide to change the order. Switch off to hide a tab.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         itemsIndexed(order, key = { _, t -> t }) { i, tab ->
