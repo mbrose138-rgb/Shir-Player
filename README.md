@@ -2,13 +2,22 @@
 
 # Shir Player
 
-**An offline music player and home screen for Android.** Built by RFKosher.
+Shir Player is a free music player for Android that plays the music already on your phone. It has no account, no ads, and sends nothing to the internet. It's built for people who want powerful features with a clean, Google-style (Material You) look. It also works well on small, tall phones, like 4-inch "MP3 player" style devices.
 
-Shir Player plays the music already on your phone, with no account, and nothing about your music or listening ever leaves the phone (it only goes online to check for a newer version). It has a clean Google-style (Material You) look sized for small, tall screens such as a 3.99″ 400×960 Android 13 phone. Hebrew and Yiddish read right to left.
+## Main features
+
+* **Home and Your Mix:** a fresh mix each time, listening stats based on time you actually listened, album of the day, and an optional launcher mode so it can be your home screen.
+* **Library:** songs, albums, artists, genres, folders (phone and SD card by name) and playlists, with a letter scroll bar and pull down to rescan.
+* **Sound:** an equaliser with draggable points and adjustable curve width, ReplayGain, speed and pitch, fades and crossfade, and a sleep timer.
+* **Your data:** play counts, favourites, ratings, full backup and restore, and an importer for Musicolet backups.
+* **Languages:** English, Hebrew, Yiddish, French and Spanish, with full right-to-left support.
+* Updates itself from GitHub releases.
+* Developer options with about a million customisation options to get it how you like.
+* Home launcher option to set your device so it's like a proper MP3 player, with a widget in the top bar to open the rest of your apps.
 
 ## Download
 
-Get the newest APK from [Releases](https://github.com/mbrose138-rgb/Shir-Player/releases/latest) and open it on your phone. After that, Shir Player updates itself: **Settings → Help and info → Check for updates** (it also checks about once a day).
+Get the newest APK from [Releases](https://github.com/mbrose138-rgb/Shir-Player/releases/latest) and open it on your phone. After that, Shir Player updates itself: **Settings → Help and info → Check for updates** (it also checks once a week).
 
 ## Screenshots
 
@@ -27,13 +36,19 @@ Get the newest APK from [Releases](https://github.com/mbrose138-rgb/Shir-Player/
 
 *Real screenshots from the app on a 400×960 phone.*
 
-## Features
+## I'd love your advice on
 
-- **Your Mix and Home:** a fresh mix each time, listening stats, album of the day, and an optional launcher mode with a clock.
-- **Library:** songs, albums, artists, genres, folders (phone storage and memory card by name) and playlists, with a letter scroll bar and pull down to rescan.
-- **Sound:** a built-in equaliser per device, ReplayGain, speed and pitch, fades and crossfade, sleep timer.
-- **Your data:** play counts, real listening time, favourites, backups, and an importer for Musicolet backups.
-- **Languages:** English, Hebrew, Yiddish, French and Spanish.
+1. What's missing that would make you switch from your current player?
+2. Anything confusing in the layout or Settings?
+3. Bugs or crashes. The app offers to share a crash report if it ever closes unexpectedly.
+
+Many thanks to The c_S for the ideas and suggestions for updates. A lot of what's in Shir Player started there. (And sorry for hijacking your project 🫣)
+
+Thanks for trying it. Every suggestion helps.
+
+**Built by RFKosher for YiDream**
+
+## For developers
 
 Application ID: `com.binnyrose.shirplayer`. (Internal Kotlin package names still say `luma`; users never see them.)
 
