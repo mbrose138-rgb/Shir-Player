@@ -439,7 +439,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             PAction("Check for updates", "Version ${BuildConfig.VERSION_NAME} · looks for a newer version on GitHub") {
                 vm.viewModelScope.launch { Updater.check(ctx, manual = true) { vm.message = it } }
             },
-            PSwitch("Check for updates automatically", "About once a day, when the app opens", s.autoCheckUpdates) { v -> u { it.copy(autoCheckUpdates = v) } },
+            PSwitch("Check for updates automatically", "Once a week, when the app opens", s.autoCheckUpdates) { v -> u { it.copy(autoCheckUpdates = v) } },
         )),
         SettingsPageDef("homesections", "Home sections", "", Icons.Rounded.Home, sectionSwitches),
         SettingsPageDef("extras", "Extras", "", Icons.Rounded.Home, listOf<Pref>(

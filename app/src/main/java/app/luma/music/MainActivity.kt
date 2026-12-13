@@ -77,8 +77,8 @@ class MainActivity : ComponentActivity() {
             else vm.selectTab(when (start) { app.luma.music.data.StartTab.PLAYING -> app.luma.music.ui.Tab.PLAYING; app.luma.music.data.StartTab.LIBRARY -> app.luma.music.ui.Tab.LIBRARY; else -> app.luma.music.ui.Tab.HOME })
             // Show the saved library first; scan for new/removed files a moment later so startup stays quick
             vm.playStartupPlaylistIfDue(s)
-            // About once a day: is there a newer Shir Player on GitHub?
-            if (s.autoCheckUpdates && System.currentTimeMillis() - s.lastUpdateCheck > 20 * 3_600_000L) launch {
+            // Once a week: is there a newer Shir Player on GitHub?
+            if (s.autoCheckUpdates && System.currentTimeMillis() - s.lastUpdateCheck > 7 * 24 * 3_600_000L) launch {
                 kotlinx.coroutines.delay(4000)
                 (application as LumaApp).container.settings.update { it.copy(lastUpdateCheck = System.currentTimeMillis()) }
                 app.luma.music.ui.Updater.check(this@MainActivity, manual = false)

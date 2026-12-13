@@ -33,6 +33,7 @@ private val WHATS_NEW = listOf(
         "The A to Z scroll bar is now on the right edge in Songs, Albums, Artists and the other lists",
         "Hold any tab at the top of Library for a pop-up: switch tabs off, hold the grip to move them, or show the tabs as text instead of icons",
         "Song menus (three dots): swiping up quickly right after opening one no longer makes it jump up and down. It now opens straight to full height",
+        "Updates: the app now checks GitHub for a new version once a week instead of every day (Settings → Help and info → Check for updates automatically)",
     ),
     "0.6.4" to listOf(
         "Progress bar: dragging it always works, on any song. A slightly slanted drag used to be taken as a swipe on the player instead",
@@ -243,7 +244,7 @@ fun HelpScreen(vm: MainViewModel) {
                     .padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(tr("Check for updates automatically"), style = MaterialTheme.typography.bodyLarge)
-                        Text(tr("About once a day, when the app opens"), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        Text(tr("Once a week, when the app opens"), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
                     androidx.compose.material3.Switch(st.autoCheckUpdates, { v -> vm.updateSettings { it.copy(autoCheckUpdates = v) } })
                 }
