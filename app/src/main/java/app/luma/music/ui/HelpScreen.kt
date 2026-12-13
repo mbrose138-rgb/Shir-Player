@@ -32,6 +32,7 @@ private val WHATS_NEW = listOf(
     "0.6.5" to listOf(
         "The A to Z scroll bar is now on the right edge in Songs, Albums, Artists and the other lists",
         "Hold any tab at the top of Library for a pop-up: switch tabs off, hold the grip to move them, or show the tabs as text instead of icons",
+        "Song menus (three dots): swiping up quickly right after opening one no longer makes it jump up and down. It now opens straight to full height",
     ),
     "0.6.4" to listOf(
         "Progress bar: dragging it always works, on any song. A slightly slanted drag used to be taken as a swipe on the player instead",

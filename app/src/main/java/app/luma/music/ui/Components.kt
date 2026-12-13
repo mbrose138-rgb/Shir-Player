@@ -302,7 +302,10 @@ val SONG_MENU_ITEMS = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionSheet(title: String, subtitle: String, art: Any?, actions: List<MenuAction>, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // Opens straight to full height: with a half-open step in between, a quick swipe up while it was
+    // still sliding in made it bounce between the two heights.
+    ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Artwork(art, size = 48.dp)
             Column(Modifier.padding(start = 12.dp)) {
