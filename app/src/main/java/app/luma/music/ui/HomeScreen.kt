@@ -195,7 +195,7 @@ fun HomeScreen(vm: MainViewModel) {
             onDragEnd = { if (total < -swipeAt) vm.selectTab(Tab.LIBRARY); total = 0f },
             onDragCancel = { total = 0f },
         ) { _, dx -> total += dx }
-    }, contentPadding = PaddingValues(bottom = 144.dp)) {
+    }, state = rememberKeptListState("home"), contentPadding = PaddingValues(bottom = 144.dp)) {
         item(key = "top") { TopNavBar(vm) }
         if (homeSt.useAsLauncher) item(key = "clock") { LauncherClock(vm, Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp)) }
         if (homeSt.useAsLauncher) item(key = "searchpill") {

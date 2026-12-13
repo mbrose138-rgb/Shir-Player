@@ -4,22 +4,28 @@
 
 **An offline music player and home screen for Android.** Built by RFKosher.
 
-Shir Player plays the music already on your phone, with no account and nothing sent anywhere. It has a clean Google-style (Material You) look sized for small, tall screens such as a 3.99″ 400×960 Android 13 phone. Hebrew and Yiddish read right to left.
+Shir Player plays the music already on your phone, with no account, and nothing about your music or listening ever leaves the phone (it only goes online to check for a newer version). It has a clean Google-style (Material You) look sized for small, tall screens such as a 3.99″ 400×960 Android 13 phone. Hebrew and Yiddish read right to left.
 
 ## Download
 
 Get the newest APK from [Releases](https://github.com/mbrose138-rgb/Shir-Player/releases/latest) and open it on your phone. After that, Shir Player updates itself: **Settings → Help and info → Check for updates** (it also checks about once a day).
 
-## Preview
+## Screenshots
 
 <p>
-  <img src="docs/images/home.png" width="190" alt="Home">
-  <img src="docs/images/artists.png" width="190" alt="Artists">
-  <img src="docs/images/playlists.png" width="190" alt="Playlists">
-  <img src="docs/images/nowplaying.png" width="190" alt="Now Playing">
+  <img src="docs/images/home.png" width="200" alt="Home: clock and Your Mix">
+  <img src="docs/images/nowplaying.png" width="200" alt="Now Playing">
+  <img src="docs/images/artists.png" width="200" alt="Artists">
+  <img src="docs/images/albums.png" width="200" alt="Albums">
+</p>
+<p>
+  <img src="docs/images/artist-page.png" width="200" alt="An artist's page">
+  <img src="docs/images/playlists.png" width="200" alt="Playlists">
+  <img src="docs/images/home-2.png" width="200" alt="Home: library tiles, Jump back in, moods">
+  <img src="docs/images/home-3.png" width="200" alt="Home: forgotten favourites, finish these albums">
 </p>
 
-*Home, Artists, Playlists and Now Playing.*
+*Real screenshots from the app on a 400×960 phone.*
 
 ## Features
 

@@ -100,7 +100,8 @@ fun TrackList(
         if (q.isEmpty()) rows else rows.filter { r -> matchesQuery(q, r.track.title, r.track.artist, r.track.album, r.track.albumArtist, r.track.path.substringAfterLast('/')) }
     }
     val tracks = remember(shown) { shown.map { it.track } }
-    val state = rememberLazyListState()
+    // Comes back to the same place after opening something and pressing Back
+    val state = rememberKeptListState("tracks")
     val reorder = rememberReorderState()
     // Keys that stay with a song when it moves (a repeated song gets a running number)
     val rowKeys = remember(shown) {

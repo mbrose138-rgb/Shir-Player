@@ -10,6 +10,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -40,10 +42,13 @@ fun PlayerSeekBar(
     playing: Boolean,
     color: Color,
     modifier: Modifier = Modifier,
+    /** Only dragging moves the song along; tapping the bar does nothing (Settings → Now Playing). */
+    dragOnly: Boolean = false,
     onScrub: (Float?) -> Unit,
     onSeek: (Float) -> Unit,
 ) {
     var drag by remember { mutableStateOf<Float?>(null) }
+    val fractionNow by androidx.compose.runtime.rememberUpdatedState(fraction)
     val shown = (drag ?: fraction).coerceIn(0f, 1f)
     val amp by animateFloatAsState(if (wavy && playing && drag == null) 1f else 0f, tween(400), label = "amp")
     val phase by rememberInfiniteTransition(label = "wave").animateFloat(
@@ -51,19 +56,37 @@ fun PlayerSeekBar(
     )
     Canvas(
         modifier.fillMaxWidth().height(32.dp)
-            .pointerInput(Unit) { detectTapGestures { o -> onSeek((o.x / size.width).coerceIn(0f, 1f)) } }
-            .pointerInput(Unit) {
-                // Drag away from the bar (about 70 dp up or down) and let go to cancel the seek (Musicolet 6.x)
+            .pointerInput(dragOnly) {
+                // One handler for taps and drags. It keeps every touch that starts on the bar to itself, so a slightly
+                // diagonal drag can't be taken by the player's swipe-up / swipe-down instead of moving the bar.
+                // Drag away from the bar (about 70 dp up or down) and let go to cancel the seek (Musicolet 6.x).
+                // [dragOnly]: tapping does nothing, and dragging moves from where the song is (no jump to the finger).
                 val cancelPx = 70.dp.toPx()
-                var cancelled = false
-                detectHorizontalDragGestures(
-                    onDragStart = { o -> cancelled = false; drag = (o.x / size.width).coerceIn(0f, 1f); onScrub(drag) },
-                    onDragEnd = { if (!cancelled) drag?.let(onSeek); drag = null; onScrub(null) },
-                    onDragCancel = { drag = null; onScrub(null) },
-                ) { change, _ ->
-                    cancelled = kotlin.math.abs(change.position.y - size.height / 2f) > cancelPx
-                    drag = if (cancelled) drag else (change.position.x / size.width).coerceIn(0f, 1f)
-                    onScrub(drag)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    val from = fractionNow
+                    var dragging = false
+                    var cancelled = false
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) { ch.consume(); break }
+                        val dx = ch.position.x - down.position.x
+                        if (!dragging && kotlin.math.abs(dx) > viewConfiguration.touchSlop / 2) dragging = true
+                        if (dragging) {
+                            cancelled = kotlin.math.abs(ch.position.y - size.height / 2f) > cancelPx
+                            if (!cancelled) drag = (if (dragOnly) from + dx / w else ch.position.x / w).coerceIn(0f, 1f)
+                            onScrub(drag)
+                        }
+                        ch.consume()
+                    }
+                    when {
+                        dragging && !cancelled -> drag?.let(onSeek)
+                        !dragging && !dragOnly -> onSeek((down.position.x / w).coerceIn(0f, 1f))
+                    }
+                    drag = null; onScrub(null)
                 }
             },
     ) {

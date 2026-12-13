@@ -64,6 +64,8 @@ data class AppSettings(
     val albumArtistTabDefaultApplied: Boolean = false,
     /** Set once the 0.6 defaults (developer mode off, plays at 50%, Android speed) have been applied to older settings. */
     val v06DefaultsApplied: Boolean = false,
+    /** Set once "Queues to keep" has been put on 10 for settings from older versions (0.6.4). */
+    val queues10Applied: Boolean = false,
     /** Strip website names and similar clutter from tags when scanning (Musicolet 4.0.2). */
     val hideTagClutter: Boolean = false,
     val recentlyAddedDays: Int = 30,
@@ -249,6 +251,8 @@ data class AppSettings(
     /** Extra ⏪/⏩ buttons in the player (Musicolet 6.9). */
     val ffRwButtons: FfRwButtons = FfRwButtons.LONG_AUDIO_ONLY,
     val longAudioMinutes: Int = 20,
+    /** Progress bar in the player: only dragging moves through the song; tapping the bar does nothing. */
+    val seekDragOnly: Boolean = false,
     val repeatUi: ControlsUi = ControlsUi.SIMPLE,
     val speedUi: ControlsUi = ControlsUi.SIMPLE,
     // ReplayGain (Musicolet 6.3)

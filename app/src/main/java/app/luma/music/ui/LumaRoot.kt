@@ -185,6 +185,9 @@ fun LumaRoot(vm: MainViewModel) {
             transitionSpec = { rootTransition(initialState, targetState, if (vm.lowPower) 0 else settings.animationSpeed) },
             label = "screens",
         ) { d ->
+            // Each page keeps its scroll position under its own key (tab pages: per epoch, reset on tab change)
+            androidx.compose.runtime.CompositionLocalProvider(LocalScrollKey provides
+                if (d.top == null) "d0:${d.tab}:e${ScrollMemory.epoch}" else "d${d.depth}:${d.top}") {
             when (val sc = d.top) {
                 is Screen.Detail -> DetailScreen(vm, sc)
                 is Screen.FolderTree -> FolderTreeScreen(vm, sc)
@@ -205,6 +208,7 @@ fun LumaRoot(vm: MainViewModel) {
                     Tab.LIBRARY -> LibraryScreen(vm)
                     else -> HomeScreen(vm)
                 }
+            }
             }
         }
 

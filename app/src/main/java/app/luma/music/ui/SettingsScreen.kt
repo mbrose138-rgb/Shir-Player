@@ -294,6 +294,7 @@ private fun buildPages(vm: MainViewModel, s: AppSettings, launch: Launchers, for
             msChoice("Fast-forward step", s.seekForwardMs, listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 300_000L)) { v -> u { it.copy(seekForwardMs = v) } },
             msChoice("Rewind step", s.seekBackMs, listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L, 300_000L)) { v -> u { it.copy(seekBackMs = v) } },
             // 0.6: skip buttons only ever show on long songs; the time is its own setting inside the Skip buttons page
+            PSwitch("Progress bar: drag only", "Tapping the progress bar does nothing; drag it to move through the song", s.seekDragOnly) { v -> u { it.copy(seekDragOnly = v) } },
             PNav("Skip buttons", if (s.ffRwButtons == FfRwButtons.NEVER) "Off" else "On for songs longer than ${s.longAudioMinutes} min", "skipbuttons"),
             PSwitch("Skip buttons on long songs", "Rewind and forward buttons in the player, only on songs longer than the time below", s.ffRwButtons != FfRwButtons.NEVER) { v ->
                 u { it.copy(ffRwButtons = if (v) FfRwButtons.LONG_AUDIO_ONLY else FfRwButtons.NEVER) } },
@@ -534,6 +535,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
     val nowPlaying = SettingsPageDef("nowplaying", "Now Playing", "Gestures, skip buttons", ic.PlayCircle,
         listOf<Pref>(PHeader("Artwork and gestures")) + pick("Swipe down to close the player", "Swipe the artwork to change song",
             "Vibrate on play, skip and long press") +
+        PHeader("Progress bar") + pick("Progress bar: drag only") +
         PHeader("Skip buttons") + pick("Skip buttons") +
         d("Hold previous / next to rewind / fast-forward", "\"Save queue as playlist\" in the player menu", "Player buttons bar", "Keep screen on in player", "Volume slider in player"))
 
@@ -567,7 +569,7 @@ private fun arrangeLikeMusicolet(raw: List<SettingsPageDef>, dev: Boolean): List
         // Remembering positions is a developer option since 0.5 (off by default)
         dh("Resume") + d("Remember position in each song", "Only for songs longer than", "Audiobook mode", "Resume without asking", "Save position every", "Forget position this close to the end") +
         PHeader("Play count") + pick("A play counts after") +
-        PHeader("Queues") + pick("Multiple queues") + d("A new queue for each folder, album, artist or playlist", "When a queue with that name already exists", "Queues to keep",
+        PHeader("Queues") + pick("Multiple queues", "Queues to keep") + d("A new queue for each folder, album, artist or playlist", "When a queue with that name already exists",
             "Continue other queues from where they left off", "Reshuffle a queue when it ends", "When a queue ends", "Allow the same song twice in a queue"))
 
     val notif = SettingsPageDef("notification", "Notification and lock screen", "Notification buttons, lock screen" + if (dev) ", widgets" else "", ic.Notifications,
@@ -621,7 +623,7 @@ fun SettingsScreen(vm: MainViewModel) {
         }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true, shape = CircleShape,
             placeholder = { Text(tr("Search settings")) }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
-        if (query.isBlank()) LazyColumn(Modifier.fillMaxSize().padding(top = 6.dp), contentPadding = ListBottomPadding) {
+        if (query.isBlank()) LazyColumn(Modifier.fillMaxSize().padding(top = 6.dp), state = rememberKeptListState("settings"), contentPadding = ListBottomPadding) {
             items(pages.filter { it.id !in HIDDEN_PAGES }, key = { it.id }) { p ->
                 Row(Modifier.fillMaxWidth().clickable { if (p.id == "help") vm.open(Screen.Help) else vm.open(Screen.SettingsPage(p.id)) }
                     .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -682,7 +684,7 @@ fun SettingsPageScreen(vm: MainViewModel, id: String) {
         when {
             page != null -> {
                 val defaults = buildPages(vm, AppSettings(), launch, forceAll = true).flatMap { it.items }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+                LazyColumn(Modifier.fillMaxSize(), state = rememberKeptListState("page"), contentPadding = ListBottomPadding) {
                     items(page.items.size) { i -> PrefRow(vm, page.items[i]) }
                     if (page.id != "help") item(key = "reset-page") {
                         TextButton({

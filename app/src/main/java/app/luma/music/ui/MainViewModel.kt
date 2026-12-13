@@ -128,6 +128,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ffRwButtons = if (it.ffRwButtons == FfRwButtons.ALWAYS) FfRwButtons.LONG_AUDIO_ONLY else it.ffRwButtons,
                 speedEngine = 1, hqSpeed = false,
                 v06DefaultsApplied = true) }
+            // 0.6.4 (once): keep 10 queues
+            if (!s0.queues10Applied) updateSettings { it.copy(maxQueues = 10, queues10Applied = true) }
         }
         // Folder artwork lookup: which folder each album lives in
         viewModelScope.launch { library.collect { rows -> FolderArt.folders = rows.associate { it.track.albumId to it.track.folder } } }
@@ -164,11 +166,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val tabHistory = ArrayList<Tab>()
     fun selectTab(t: Tab) {
         if (t != tab && t != Tab.PLAYING) { tabHistory.remove(t); tabHistory.add(tab); if (tabHistory.size > 10) tabHistory.removeAt(0) }
-        if (t == Tab.PLAYING) playerOpen = true else { playerOpen = false; tab = t; stack.clear() }; selection.clear()
+        if (t == Tab.PLAYING) playerOpen = true else { playerOpen = false; if (t != tab) ScrollMemory.newEpoch(); tab = t; stack.clear() }; selection.clear()
         val st = when (t) { Tab.HOME -> StartTab.HOME; Tab.PLAYING -> StartTab.PLAYING; Tab.LIBRARY -> StartTab.LIBRARY }
         if (settings.value.lastTab != st) updateSettings { it.copy(lastTab = st) }
     }
-    fun open(s: Screen) { playerOpen = false; stack.add(s) }
+    fun open(s: Screen) { playerOpen = false; ScrollMemory.dropFrom(stack.size + 1); stack.add(s) }
     /** Night Home stays away until this time after a tap. */
     var nightDismissedUntil by mutableStateOf(0L)
     /** Battery saver Home is active (low battery, not charging). */
@@ -231,7 +233,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun eventsSince(since: Long) = c.db.stats().eventsSince(since)
 
     // ---------- library UI state ----------
-    var libraryPage by mutableStateOf(0)
+    private var libraryPageState by mutableStateOf(0)
+    /** The open Library tab; switching to another one starts the lists from the top. */
+    var libraryPage: Int
+        get() = libraryPageState
+        set(v) { if (v != libraryPageState) ScrollMemory.newEpoch(); libraryPageState = v }
     val selection = mutableStateListOf<String>()
     /** Albums/artists picked in multi-select ("ALBUM|key"); their songs are in [selection]. */
     val selectedGroups = mutableStateListOf<String>()

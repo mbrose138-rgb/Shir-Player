@@ -181,6 +181,7 @@ fun LibraryScreen(vm: MainViewModel) {
             val page = pages[i]
             if (rows.isEmpty() && page != "Playlists") { EmptyLibrary(vm); return@HorizontalPager }
             // Pull down at the top of any tab to look for new or changed music
+            androidx.compose.runtime.CompositionLocalProvider(LocalScrollKey provides LocalScrollKey.current + "/" + page) {
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = vm.scanning, onRefresh = { vm.rescan() }, modifier = Modifier.fillMaxSize()) {
                 when (page) {
                     "Songs" -> SongsPage(vm, rows)
@@ -191,6 +192,7 @@ fun LibraryScreen(vm: MainViewModel) {
                     "Folders" -> FoldersPage(vm, rows)
                     else -> PlaylistsPage(vm)
                 }
+            }
             }
         }
     }
@@ -302,8 +304,8 @@ private fun AlbumsPage(vm: MainViewModel, rows: List<TrackRow>) {
 fun AlbumCollection(vm: MainViewModel, albums: List<AlbumInfo>, grid: Boolean, modifier: Modifier = Modifier) {
     val open = { a: AlbumInfo -> vm.open(Screen.Detail(ListKind.ALBUM, a.key, a.name)) }
     val cols by vm.settings.collectAsStateWithLifecycle()
-    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val gridState = rememberKeptGridState("albumGrid")
+    val listState = rememberKeptListState("albumList")
     val letter = { i: Int -> scrollLetter(albums.getOrNull(i)?.name ?: "") }
     Box(modifier) {
     if (grid) LazyVerticalGrid(
@@ -390,8 +392,8 @@ private fun ArtistsPage(vm: MainViewModel, rows: List<TrackRow>) {
             { o, r -> vm.updateSettings { it.copy(artistSort = o, artistSortReverse = r) } }) {
             ViewToggle(settings.artistsAsGrid) { g -> vm.updateSettings { it.copy(artistsAsGrid = g) } }
         }
-        val artistGrid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-        val artistList = androidx.compose.foundation.lazy.rememberLazyListState()
+        val artistGrid = rememberKeptGridState("artistGrid")
+        val artistList = rememberKeptListState("artistList")
         val artistLetter = { i: Int -> scrollLetter(artistsShown.getOrNull(i)?.name ?: "") }
         Box(Modifier.fillMaxSize()) {
         if (settings.artistsAsGrid) LazyVerticalGrid(
@@ -453,7 +455,7 @@ private fun GroupPage(vm: MainViewModel, rows: List<TrackRow>, kind: ListKind, n
     }
     var query by rememberSaveable(noun) { mutableStateOf("") }
     val shownGroups = remember(groups, query) { groups.filter { matchesQuery(query, it.first) } }
-    val groupState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val groupState = rememberKeptListState("group")
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = groupState, contentPadding = ListBottomPadding) {
         item { ListSearch(query, { query = it }, "Search ${groups.size} $noun") }
@@ -514,7 +516,7 @@ private fun FoldersPage(vm: MainViewModel, rows: List<TrackRow>) {
     if (!settings.foldersAsTree) {
         var query by rememberSaveable { mutableStateOf("") }
         val counts = remember(rows) { rows.groupingBy { it.track.folder }.eachCount() }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+        LazyColumn(Modifier.fillMaxSize(), state = rememberKeptListState("folders"), contentPadding = ListBottomPadding) {
             item { ListSearch(query, { query = it }, "Search ${folders.size} folders") }
             item {
                 SortHeader("${folders.size} folders", GroupSort.entries, settings.folderSort, settings.folderSortReverse, { it.label() },

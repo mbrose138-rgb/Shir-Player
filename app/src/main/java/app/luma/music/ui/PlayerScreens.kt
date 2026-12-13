@@ -328,7 +328,7 @@ fun NowPlayingScreen(
         Spacer(Modifier.height(if (compact) 2.dp else 10.dp))
         val dur = s.durationMs.coerceAtLeast(1)
         PlayerSeekBar(
-            fraction = s.positionMs / dur.toFloat(), wavy = settings.wavySeekBar, playing = s.isPlaying, color = fg,
+            fraction = s.positionMs / dur.toFloat(), wavy = settings.wavySeekBar, playing = s.isPlaying, color = fg, dragOnly = settings.seekDragOnly,
             onScrub = { dragging = it }, onSeek = { vm.engine.seekTo((it * dur).toLong()) },
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
